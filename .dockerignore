@@ -1,0 +1,31 @@
+# Rust构建产物
+target/
+*/target/
+Cargo.lock
+
+# 敏感信息严禁进入构建上下文
+.env
+# 前端与本地数据
+node_modules/
+**/node_modules/
+frontend/*/dist/
+*.tsbuildinfo
+
+# 版本库与工具目录
+.git/
+.workbuddy/
+# IDE/系统
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# 临时文件
+.DS_Store
+Thumbs.db
+*.tmp
+
+logs/
+
+# compose 的数据目录(MySQL、Redis 落盘):不能进构建上下文,否则第二次构建读不了 MySQL 文件而失败,也会把数据带进镜像
+docker/.data/

@@ -1,0 +1,58 @@
+# 项目名称 - 所有容器将属于同一个组
+name: ${COMPOSE_PROJECT_NAME:-hopers}
+version: '3.8'
+
+services:
+  hopers:
+    build: .
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./uploads:/app/uploads
+      - ./cache:/app/cache
+      - ./logs:/app/logs
+      - ./data:/app/data
+    environment:
+      # 服务器配置
+      HOPERS_SERVER_HOST: "0.0.0.0"
+      HOPERS_SERVER_PORT: 3000
+      HOPERS_SERVER_ENABLE_CORS: true
+      HOPERS_SERVER_REQUEST_TIMEOUT: "1m"
+      
+      # 数据库配置
+      HOPERS_DATABASE_DATABASE_TYPE: "sqlite"
+      HOPERS_DATABASE_CONNECTION_STRING: "sqlite:/app/data/images.db"
+      HOPERS_DATABASE_MAX_CONNECTIONS: 20
+      HOPERS_DATABASE_MIN_CONNECTIONS: 4
+      HOPERS_DATABASE_CONNECT_TIMEOUT: "30s"
+      HOPERS_DATABASE_IDLE_TIMEOUT: "5m"
+      HOPERS_DATABASE_MAX_LIFETIME: "30m"
+      
+      # 存储配置
+      HOPERS_STORAGE_UPLOAD_DIR: "/app/uploads"
+      HOPERS_STORAGE_MAX_FILE_SIZE: "10MB"
+      
+      # 缓存配置
+      HOPERS_CACHE_MAX_AGE: "1y"
+      HOPERS_CACHE_CACHE_DIR: "/app/cache"
+      HOPERS_CACHE_ENABLE_TRANSFORM_CACHE: true
+      HOPERS_CACHE_MAX_CACHE_ENTRIES: 10000
+      HOPERS_CACHE_MAX_CACHE_SIZE: "100MB"
+      HOPERS_CACHE_MAX_CACHE_AGE: "30d"
+      HOPERS_CACHE_AUTO_CLEANUP_INTERVAL: "1h"
+      HOPERS_CACHE_HEAT_DECAY_FACTOR: 0.98
+      HOPERS_CACHE_MIN_HEAT_SCORE: 0.1
+      HOPERS_CACHE_SPACE_THRESHOLD_PERCENT: 0.8
+      
+      # 日志配置
+      HOPERS_LOGGING_LEVEL: "info"
+      HOPERS_LOGGING_ENABLE_COLOR: false
+      HOPERS_LOGGING_LOG_DIR: "/app/logs"
+      HOPERS_LOGGING_MAX_LOG_SIZE: "10MB"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:3000/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    restart: unless-stopped
