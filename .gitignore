@@ -3,10 +3,6 @@
 .env.dev
 .private/
 
-# 本地存储与应用数据
-data/
-docker/.data/
-
 # WorkBuddy 工作区元数据
 .workbuddy/
 
@@ -54,3 +50,11 @@ docker/.backup/
 # 微信小程序开发者工具私有配置(个人设置,不入库)
 frontend/wxapp/project.private.config.json
 .shots/
+
+# Rust
+Cargo.lock
+# 本地存储与应用数据
+data/
+docker/.data/
+uploads/
+cache/

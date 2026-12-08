@@ -1,10 +1,10 @@
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
-use sea_orm::{entity::prelude::*, ActiveModelTrait, EntityTrait, QueryOrder};
+use sea_orm::{ActiveModelTrait, EntityTrait, QueryOrder, entity::prelude::*};
 use std::sync::Arc;
 use tracing::{debug, error, info};
 
-use crate::entities::{cache, Cache};
+use crate::entities::{Cache, cache};
 use crate::models::{CacheInfo, CacheStats};
 use crate::repositories::base::{BaseRepository, Repository};
 use crate::utils::AppError;

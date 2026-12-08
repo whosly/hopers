@@ -269,28 +269,28 @@ max_lifetime = "30m"
             .build()
             .map_err(|e| AppError::Internal(format!("环境变量配置加载失败: {}", e)))?;
 
-            // 尝试从环境变量解析，如果失败则使用默认配置
-            settings
-                .try_deserialize()
-                .or_else(|_| {
-                    // 如果环境变量不完整，使用默认配置并用环境变量覆盖
-                    let default_config = Self::default();
+        // 尝试从环境变量解析，如果失败则使用默认配置
+        settings
+            .try_deserialize()
+            .or_else(|_| {
+                // 如果环境变量不完整，使用默认配置并用环境变量覆盖
+                let default_config = Self::default();
 
-                    // 手动覆盖环境变量中存在的配置项
-                    match config::Config::try_from(&default_config) {
-                        Ok(default_settings) => config::Config::builder()
-                            .add_source(default_settings)
-                            .add_source(config::Environment::with_prefix("HOPERS"))
-                            .build()
-                            .and_then(|c| c.try_deserialize::<Self>())
-                            .or(Ok::<Self, config::ConfigError>(default_config)),
-                        Err(e) => {
-                            eprintln!("使用默认配置（环境变量覆盖失败）: {}", e);
-                            Ok::<Self, config::ConfigError>(default_config)
-                        }
+                // 手动覆盖环境变量中存在的配置项
+                match config::Config::try_from(&default_config) {
+                    Ok(default_settings) => config::Config::builder()
+                        .add_source(default_settings)
+                        .add_source(config::Environment::with_prefix("HOPERS"))
+                        .build()
+                        .and_then(|c| c.try_deserialize::<Self>())
+                        .or(Ok::<Self, config::ConfigError>(default_config)),
+                    Err(e) => {
+                        eprintln!("使用默认配置（环境变量覆盖失败）: {}", e);
+                        Ok::<Self, config::ConfigError>(default_config)
                     }
-                })
-                .map_err(|e| AppError::Internal(format!("配置解析失败: {}", e)))
+                }
+            })
+            .map_err(|e| AppError::Internal(format!("配置解析失败: {}", e)))
     }
 
     /// 初始化全局配置

@@ -1,10 +1,10 @@
 use image::{
+    DynamicImage, GenericImageView, ImageFormat,
     codecs::{
         jpeg::JpegEncoder,
         png::{CompressionType as PngCompression, FilterType as PngFilter, PngEncoder},
     },
     imageops::FilterType,
-    DynamicImage, GenericImageView, ImageFormat,
 };
 use std::io::Cursor;
 use tracing::{error, info, warn};

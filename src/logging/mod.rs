@@ -6,7 +6,7 @@ use std::io::Write;
 use std::path::Path;
 use tracing::info;
 use tracing_appender::non_blocking;
-use tracing_subscriber::{self, fmt, prelude::*, EnvFilter};
+use tracing_subscriber::{self, EnvFilter, fmt, prelude::*};
 
 use crate::config::AppConfig;
 
@@ -94,7 +94,10 @@ pub fn init_logging(config: &AppConfig) {
         );
 
         if config.logging.max_log_size.as_bytes() > 0 {
-            info!("日志轮转: 复合策略 (按天+按大小{}), 文件=hopers.YYYY-MM-DD.log, hopers.YYYY-MM-DD.N.log", config.logging.max_log_size);
+            info!(
+                "日志轮转: 复合策略 (按天+按大小{}), 文件=hopers.YYYY-MM-DD.log, hopers.YYYY-MM-DD.N.log",
+                config.logging.max_log_size
+            );
         } else {
             info!("日志轮转: 仅按天轮转, 文件=hopers.YYYY-MM-DD.log");
         }

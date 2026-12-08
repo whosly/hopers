@@ -118,7 +118,10 @@ pub async fn run_server() -> Result<(), Box<dyn std::error::Error>> {
     let address = config.server_address();
     let listener = tokio::net::TcpListener::bind(&address).await.map_err(|e| {
         error!("绑定端口失败 {}: {}", address, e);
-        std::io::Error::new(std::io::ErrorKind::AddrInUse, format!("绑定端口失败: {}", e))
+        std::io::Error::new(
+            std::io::ErrorKind::AddrInUse,
+            format!("绑定端口失败: {}", e),
+        )
     })?;
 
     info!("图床服务已启动，监听地址: http://{}", address);

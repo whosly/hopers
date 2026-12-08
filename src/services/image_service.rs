@@ -8,8 +8,8 @@ use crate::database::DatabasePool;
 use crate::models::{ImageInfo, ImageQuery, ImageStats};
 use crate::repositories::{ImageRepository, ImageRepositoryTrait};
 use crate::utils::{
-    detect_file_type, ensure_image_dir, ensure_upload_dir, get_extension_from_mime, get_file_path,
-    validate_file_size, AppError,
+    AppError, detect_file_type, ensure_image_dir, ensure_upload_dir, get_extension_from_mime,
+    get_file_path, validate_file_size,
 };
 
 /// 图片服务结构体

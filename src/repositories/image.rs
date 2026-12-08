@@ -7,7 +7,7 @@ use sea_orm::{
 use std::sync::Arc;
 use tracing::{debug, info};
 
-use crate::entities::{image, Image};
+use crate::entities::{Image, image};
 use crate::models::{ImageInfo, ImageQuery, ImageStats, TimeStat, TypeStat};
 use crate::repositories::{BaseRepository, PageResult, Repository};
 use crate::utils::AppError;

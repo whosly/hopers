@@ -1,9 +1,9 @@
 use axum::{
+    Router,
     extract::DefaultBodyLimit,
     http::Method,
     middleware,
     routing::{delete, get, post},
-    Router,
 };
 use tower_http::cors::{Any, CorsLayer};
 

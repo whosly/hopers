@@ -1,17 +1,17 @@
 use axum::{
-    extract::{Multipart, Path, Query, State},
-    http::{header, HeaderMap, HeaderName, HeaderValue, StatusCode},
-    response::IntoResponse,
     Json,
+    extract::{Multipart, Path, Query, State},
+    http::{HeaderMap, HeaderName, HeaderValue, StatusCode, header},
+    response::IntoResponse,
 };
-use base64::{engine::general_purpose, Engine as _};
+use base64::{Engine as _, engine::general_purpose};
 use tracing::{error, info, warn};
 
 use crate::app_state::AppState;
 use crate::config::AppConfig;
 use crate::models::{Base64ImageResponse, ImageQuery, ImageTransformParams, UploadResponse};
 use crate::services::{CacheService, ImageService, ImageTransformService};
-use crate::utils::{sanitize_log_text, AppError};
+use crate::utils::{AppError, sanitize_log_text};
 
 /// 安全地插入响应头
 ///
@@ -209,7 +209,11 @@ pub async fn get_image(
 
     // 原始图片信息
     insert_header(&mut headers, "x-original-hash", &image_info.hash);
-    insert_header(&mut headers, "x-original-size", &image_info.size.to_string());
+    insert_header(
+        &mut headers,
+        "x-original-size",
+        &image_info.size.to_string(),
+    );
     insert_header(&mut headers, "x-original-mime", &image_info.mime_type);
     insert_header(&mut headers, "x-original-extension", &image_info.extension);
     insert_header(
@@ -228,11 +232,7 @@ pub async fn get_image(
 
     // 处理后的信息
     insert_header(&mut headers, "x-final-mime", &final_mime);
-    insert_header(
-        &mut headers,
-        "x-final-size",
-        &final_data.len().to_string(),
-    );
+    insert_header(&mut headers, "x-final-size", &final_data.len().to_string());
 
     // 如果有转换参数，添加转换信息
     if let Some(ref params) = transform_params {
@@ -295,13 +295,13 @@ pub async fn get_image(
         &request_start.elapsed().as_millis().to_string(),
     );
 
-        // 检查是否需要返回base64格式
+    // 检查是否需要返回base64格式
     if let Some(ref params) = transform_params {
         match params.base64_mode {
             crate::models::Base64OutputMode::Structured => {
                 // 使用base64编码并返回JSON结构体
                 let base64_data = general_purpose::STANDARD.encode(&final_data);
-                
+
                 let response = Base64ImageResponse {
                     success: true,
                     message: "图片获取成功".to_string(),
@@ -316,7 +316,7 @@ pub async fn get_image(
             crate::models::Base64OutputMode::Raw => {
                 // 只返回纯base64字符串
                 let base64_data = general_purpose::STANDARD.encode(&final_data);
-                
+
                 return Ok((
                     [(
                         header::CONTENT_TYPE,
