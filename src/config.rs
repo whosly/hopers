@@ -760,6 +760,8 @@ enable_transform_cache = true
     /// 只含断言所需字段的服务器段
     #[derive(Debug, serde::Deserialize)]
     struct ServerProbe {
+        #[serde(default)]
+        host: String,
         port: u16,
         #[serde(default)]
         enable_cors: Option<bool>,
@@ -821,6 +823,37 @@ access_key_id = "from-config"
         let s3: S3Probe = section(&settings, "storage.s3");
         assert_eq!(server.port, 8080);
         assert_eq!(s3.access_key_id, "from-dotenv");
+    }
+
+    /// 监听地址可由 `.env` 切换：对外暴露用 0.0.0.0，只允许本机访问用 127.0.0.1
+    #[test]
+    fn dotenv_switches_server_host() {
+        let dir = temp_dir("dotenv-host");
+        let config_path = write_config(
+            &dir,
+            r#"
+[server]
+host = "0.0.0.0"
+port = 3000
+"#,
+        );
+
+        // 默认沿用配置文件里的监听地址
+        let dotenv_path = write_dotenv(&dir, "HOPERS_SERVER__PORT=8080\n");
+        let settings =
+            build_settings(&config_path, &dotenv_path, empty_env_source()).expect("配置加载失败");
+        let server: ServerProbe = section(&settings, "server");
+        assert_eq!(server.host, "0.0.0.0");
+
+        // `.env` 指定时改用它
+        let dotenv_path = write_dotenv(
+            &dir,
+            "HOPERS_SERVER__HOST=127.0.0.1\nHOPERS_SERVER__PORT=8080\n",
+        );
+        let settings =
+            build_settings(&config_path, &dotenv_path, empty_env_source()).expect("配置加载失败");
+        let server: ServerProbe = section(&settings, "server");
+        assert_eq!(server.host, "127.0.0.1");
     }
 
     /// `.env` 里没有的键沿用配置文件里的值

@@ -369,13 +369,28 @@ curl -F "file=@image.jpg" -F "folder_id=1" http://localhost:3000/upload
 | 中 | `.env` 文件 | 存放凭据密钥等敏感值，不进版本库 |
 | 最低 | `config.toml` | 常规配置与默认值 |
 
-键名在环境变量与 `.env` 里通用，格式为 `HOPERS_` 前缀，嵌套项用双下划线分隔：
+键名在环境变量与 `.env` 里通用，与 `config.toml` 的段落一一对应：前缀 `HOPERS_`，嵌套项用双下划线分隔，`[storage.s3]` 段下的项用两个双下划线。
+
+| `config.toml` | 环境变量 / `.env` 键名 |
+|---|---|
+| `[server]` `host` | `HOPERS_SERVER__HOST` |
+| `[server]` `port` | `HOPERS_SERVER__PORT` |
+| `[site]` `enable_admin` | `HOPERS_SITE__ENABLE_ADMIN` |
+| `[storage.s3]` `access_key_id` | `HOPERS_STORAGE__S3__ACCESS_KEY_ID` |
+| `[database]` `connection_string` | `HOPERS_DATABASE__CONNECTION_STRING` |
 
 ```bash
 export HOPERS_SERVER__PORT=8080
 export HOPERS_SITE__ENABLE_DOCS=false
 export HOPERS_STORAGE__S3__ACCESS_KEY_ID=...
 export HOPERS_STORAGE__S3__SECRET_ACCESS_KEY=...
+```
+
+服务是否对外暴露由 `server.host` 决定：`0.0.0.0` 可从其他机器访问，`127.0.0.1` 只允许本机。该值随环境变化，放在 `.env` 里切换，不必改入库的 `config.toml`：
+
+```dotenv
+# 对外提供服务
+HOPERS_SERVER__HOST=0.0.0.0
 ```
 
 `.env` 文件在程序的工作目录下查找，键名与上面一致，因此同一份文件既能交给本进程读取，也能直接用于 `docker-compose` 的 `env_file` 或 `docker run --env-file`。复制 `.env.example` 为 `.env` 后填入真实值：
