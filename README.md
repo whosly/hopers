@@ -243,13 +243,15 @@ docker compose logs -f
 不用编排时的最小启动方式：
 
 ```bash
-docker run --rm --pull always -d \
-  -p 3000:3000 \
+docker pull crpi-5erijyxypah62cv9.cn-hangzhou.personal.cr.aliyuncs.com/whosly/hopers:latest
+
+docker run --pull always -d \
+  -p 13000:3000 \
   -v ./uploads:/app/uploads \
   -v ./cache:/app/cache \
   -v ./data:/app/data \
   -v ./logs:/app/logs \
-  whosly/hopers:latest
+  crpi-5erijyxypah62cv9.cn-hangzhou.personal.cr.aliyuncs.com/whosly/hopers:latest
 ```
 
 容器以非 root 用户（uid 1000）运行，宿主机上的 `uploads`、`cache`、`data`、`logs` 目录需要对该用户可写，否则容器内落盘会失败。`deploy.sh` 会在 Linux 上以 root 运行时自动调整属主。配置通过 `HOPERS_` 前缀的环境变量注入，嵌套项用双下划线分隔（如 `HOPERS_STORAGE__LOCAL__UPLOAD_DIR=/app/uploads`）；单下划线只会形成顶层键，不会命中配置项。敏感值（对象存储密钥、数据库连接串）写在 `.env` 里，由 compose 注入容器。
@@ -259,14 +261,29 @@ docker run --rm --pull always -d \
 `.github/workflows/docker-image.yml` 在代码推到 `main` 分支后自动构建镜像并推送到阿里云 ACR（容器镜像服务个人版）：
 
 1. 跑格式检查、静态检查与单元测试，不通过则中止；
-2. 构建 `linux/amd64` 镜像，启动容器做健康检查与页面抽查；
-3. 校验通过后推送镜像，标签为 `latest`、`main` 与 `sha-<提交号>`。
+2. 分别在 amd64 与 arm64 原生 runner 上构建镜像，各自启动容器做健康检查与页面抽查；
+3. 校验通过后推送架构标签（`<标签基名>-amd64` 与 `<标签基名>-arm64`）；
+4. 把两个架构的产物合成一个 manifest list，推送多架构标签（`<标签基名>`）。
+
+标签基名有两类：默认分支产出 `latest`、`main` 与 `sha-<提交号>`，手动触发在其它分支时产出该分支名与 `sha-<提交号>`。
+
+`latest` 是 manifest list，同时包含 `linux/amd64` 与 `linux/arm64` 两个条目。Docker 拉取时按宿主架构自动挑选对应的那一份，x86_64 服务器与 Mac 用户拉同一个标签即可，不需要分别指定。Mac 上没有 macOS 版本的容器镜像：Docker 不提供 macOS 容器运行时，容器共享宿主内核，Mac 上的 Docker Desktop 跑的是一层 Linux 虚拟机。
+
+需要单独拉某个架构时用架构标签，例如排查 arm64 专属问题时：
+
+```bash
+docker pull crpi-5erijyxypah62cv9.cn-hangzhou.personal.cr.aliyuncs.com/whosly/hopers:latest-arm64
+```
+
+两个架构用各自的原生 runner 构建，不用 QEMU 模拟：本项目依赖 `ring` 与 `aws-lc-sys`，含汇编与 C 代码，模拟编译慢且容易在汇编环节出问题。GitHub 的 arm64 原生 runner 标签是 `ubuntu-24.04-arm`，该标签在公开仓库免费，私有仓库需要付费的 larger runner。
 
 页面资源在编译期通过 `include_str!` 内嵌进二进制，改 `web/` 下的页面也会重建镜像。
 
 本地开发、镜像构建、CI 三处使用同一个编译器，版本锁在仓库根目录的 `rust-toolchain.toml`。锁到具体日期而不是笼统的 `nightly`：nightly 按日期发布，同一个版本号会横跨整个月、不同日期的 commit 不同，rustfmt 的格式化规则也可能随版本变化，会让「本地通过、CI 失败」这类误报出现。升级时改 `rust-toolchain.toml` 的日期，并同步确认 Dockerfile 的基础镜像标签与工作流的 `toolchain` 输入。
 
-ACR 不识别 OCI attestation manifest，推送带 attestation 的镜像会被拒（`unknown manifest class`），所以构建步骤关掉了 provenance 与 sbom。
+ACR 不识别 OCI 1.1 的空描述符（`application/vnd.oci.empty.v1+json`），而 `provenance` 与 `sbom` 生成的 attestation manifest 会引用它，推送时会被拒（`unknown manifest class`），所以构建步骤关掉了这两项。关掉后每个架构产出的是干净的普通 image manifest，合成多架构清单时也不会混入 `unknown/unknown` 平台的附属条目。
+
+合成多架构清单用 `docker buildx imagetools create`，不用 `docker manifest create --amend`：后者会复用本机的清单缓存，缓存命中时合出来的条目指向上一轮的旧摘要，且在 Docker 29 的 containerd 镜像存储下会拒绝把 index 类型的成员放进清单。
 
 运行镜像与构建镜像必须同代发行版。构建基础镜像基于 Debian 13 (trixie)，运行镜像若停在 Debian 12 (bookworm)，镜像能构建成功但启动即报 `GLIBC_2.38 not found`。
 
