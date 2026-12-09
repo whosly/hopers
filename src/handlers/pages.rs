@@ -12,7 +12,6 @@
 use axum::{
     extract::{Path, State},
     http::{HeaderValue, StatusCode, header},
-    middleware::Next,
     response::{IntoResponse, Response},
 };
 use std::sync::OnceLock;
@@ -68,21 +67,6 @@ fn html(body: &'static str, state: &AppState) -> Response {
             HeaderValue::from_static("text/html; charset=utf-8"),
         )],
         render(body, state),
-    )
-        .into_response()
-}
-
-/// 页面不存在
-///
-/// 被关闭的入口与真实不存在的路径返回同样的结果，避免暴露内部结构。
-fn not_found() -> Response {
-    (
-        StatusCode::NOT_FOUND,
-        [(
-            header::CONTENT_TYPE,
-            HeaderValue::from_static("text/plain; charset=utf-8"),
-        )],
-        "页面不存在",
     )
         .into_response()
 }
@@ -167,36 +151,6 @@ pub async fn admin_settings(State(state): State<AppState>) -> Response {
 /// 旧版缓存管理入口重定向到后台缓存模块
 pub async fn cache_management_redirect() -> Response {
     axum::response::Redirect::permanent("/admin/cache").into_response()
-}
-
-/// API 文档页访问守卫
-///
-/// 文档页关闭后直接拒绝请求：首页入口只是提示，页面本身不可访问。
-pub async fn guard_docs(
-    State(state): State<AppState>,
-    request: axum::extract::Request,
-    next: Next,
-) -> Response {
-    if state.site().docs_enabled() {
-        next.run(request).await
-    } else {
-        not_found()
-    }
-}
-
-/// 后台控制台访问守卫
-///
-/// 控制台关闭后，控制台相关页面一律拒绝请求。
-pub async fn guard_admin(
-    State(state): State<AppState>,
-    request: axum::extract::Request,
-    next: Next,
-) -> Response {
-    if state.site().admin_enabled() {
-        next.run(request).await
-    } else {
-        not_found()
-    }
 }
 
 /// 静态资源分发

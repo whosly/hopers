@@ -73,13 +73,13 @@
       <section class="panel">
         <div class="panel-head">
           <h2>站点入口</h2>
-          <span class="sub">控制对外暴露哪些页面</span>
+          <span class="sub">控制首页展示哪些入口</span>
         </div>
         <div class="panel-body">
           <div class="switch-row">
             <div class="switch-text">
               <span class="name">API 文档</span>
-              <span class="desc">关闭后 /docs 返回 404，产品首页隐藏「API 文档」入口</span>
+              <span class="desc">关闭后首页不再显示「API 文档」入口，文档页地址仍可直接访问</span>
             </div>
             <label class="switch">
               <input type="checkbox" id="sw-docs">
@@ -89,7 +89,7 @@
           <div class="switch-row">
             <div class="switch-text">
               <span class="name">后台控制台</span>
-              <span class="desc">关闭后 /admin 等控制台页面返回 404，产品首页隐藏「进入控制台」入口</span>
+              <span class="desc">关闭后首页不再显示「进入控制台」入口，控制台地址仍可直接访问</span>
             </div>
             <label class="switch">
               <input type="checkbox" id="sw-admin">
@@ -97,8 +97,8 @@
             </label>
           </div>
           <p class="muted" style="font-size:12.5px;line-height:1.8;margin-top:var(--space-4)">
-            开关保存后立即生效并写回 config.toml。关闭控制台后控制台页面随即不可访问，
-            重新打开需要在当前页面把开关拨回，或修改 config.toml 后重启服务。
+            开关保存后立即生效并写回 config.toml。关闭只是收起入口链接，页面本身照常可用；
+            控制台的访问控制（登录、鉴权）将在后续安全措施中补上。
           </p>
         </div>
       </section>

@@ -17,5 +17,5 @@ pub use image_handler::{
 };
 pub use pages::{
     admin_cache, admin_dashboard, admin_images, admin_settings, cache_management_redirect,
-    docs_page, guard_admin, guard_docs, home_page, serve_asset,
+    docs_page, home_page, serve_asset,
 };
