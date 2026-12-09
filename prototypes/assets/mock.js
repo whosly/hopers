@@ -45,6 +45,8 @@ const SYSTEM_STATS = {
             max_cache_entries: 10000,
             max_cache_size: 104857600,
         },
+        // 运行时配置能否写回文件：以环境变量方式启动时为 false
+        writable: true,
         site: { enable_docs: true, enable_admin: true },
     },
     timestamp: 1735660800,

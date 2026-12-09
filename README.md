@@ -247,10 +247,10 @@ docker pull crpi-5erijyxypah62cv9.cn-hangzhou.personal.cr.aliyuncs.com/whosly/ho
 
 docker run --pull always -d \
   -p 13000:3000 \
-  -v ./uploads:/app/uploads \
-  -v ./cache:/app/cache \
-  -v ./data:/app/data \
-  -v ./logs:/app/logs \
+  -v ./.hopers/uploads:/app/uploads \
+  -v ./.hopers/cache:/app/cache \
+  -v ./.hopers/data:/app/data \
+  -v ./.hopers/logs:/app/logs \
   crpi-5erijyxypah62cv9.cn-hangzhou.personal.cr.aliyuncs.com/whosly/hopers:latest
 ```
 
@@ -432,6 +432,8 @@ cp .env.example .env
 | `enable_admin` | 是否展示后台控制台入口；关闭后首页不再显示「进入控制台」链接 |
 
 开关只收起入口链接，对应页面仍可直接访问（控制台的登录与鉴权将在后续安全措施中补上）。开关可在「系统设置」页调整，保存后立即生效并写回 `config.toml`；也可以直接改配置文件后重启服务。
+
+以环境变量方式启动（容器内没有配置文件）时没有文件可写，「系统设置」页的开关置灰不可点，改用环境变量 `HOPERS_SITE__ENABLE_DOCS` 与 `HOPERS_SITE__ENABLE_ADMIN`，重启服务生效。
 
 | 方法 | 路径 | 说明 |
 |------|------|------|

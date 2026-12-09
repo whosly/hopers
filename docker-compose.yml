@@ -12,16 +12,16 @@ services:
   hopers:
     # image 与 build 同时存在:镜像存在时直接使用,不存在时按上下文构建。
     # 服务器上只拉镜像部署(没有源码)时用 deploy.sh pull + up。
-    image: ${DEPLOY_IMAGE:-hopers:local}
+    image: ${DEPLOY_IMAGE:-whosly/hopers:local}
     build:
       context: .
     ports:
       - "${DEPLOY_PORT:-3000}:3000"
     volumes:
-      - ./uploads:/app/uploads
-      - ./cache:/app/cache
-      - ./logs:/app/logs
-      - ./data:/app/data
+      - ./.hopers/uploads:/app/uploads
+      - ./.hopers/cache:/app/cache
+      - ./.hopers/logs:/app/logs
+      - ./.hopers/data:/app/data
     # .env 里的配置注入容器。键名与进程环境变量一致(前缀 HOPERS_,双下划线分嵌套),
     # 下面 environment 段用 ${键:-默认} 从 .env 取值,两处同源。
     # required:false:服务器上没放 .env 时不报错,此时全部用默认值。
