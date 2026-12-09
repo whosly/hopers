@@ -31,6 +31,7 @@
 - **实时转换** - 通过URL参数进行图片尺寸、格式、质量转换
 - **智能缓存** - 自动缓存转换结果，支持LRU清理策略
 - **去重存储** - SHA256哈希去重，避免重复存储
+- **目录管理** - 逻辑目录树，多级嵌套；图片可归档到目录，也可随时移回根目录
 - **管理面板** - 内置Web管理界面，支持缓存管理和系统监控
 
 ## 统架构
@@ -216,6 +217,43 @@ http://localhost:3000/images/a1b2c3d4...@w800_h600_jpeg_q90
 | `{格式}` | 目标格式 | `jpeg`, `png`, `webp`, `avif`, `ico` |
 | `q{数字}` | 质量1-100 | `q90` |
 | `na[w/b/#hex]` | 去透明+背景色 | `naw`(白), `nab`(黑), `na#ff0000` |
+
+## 目录管理
+
+目录是逻辑结构：图片始终按内容哈希存放在 `uploads/` 下，归档关系单独记录，因此同一张图片可以同时属于多个目录，磁盘上不会产生副本。根目录存放未归档的图片，同时可以包含一级子目录。
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET | `/api/folders` | 获取目录树，含各目录图片数与子目录数 |
+| POST | `/api/folders` | 新建目录，字段 `name`、`parent_id`（根目录传 `null`） |
+| GET | `/api/folders/list` | 获取目录平铺列表 |
+| PATCH | `/api/folders/{id}` | 重命名目录，字段 `name` |
+| DELETE | `/api/folders/{id}` | 删除目录及其子目录，目录内图片回到根目录 |
+| POST | `/api/images/move` | 移动图片到目录，字段 `hashes`、`folder_id`（传 `null` 表示回到根目录） |
+
+查询图片时可用 `folder_id` 限定目录，用 `in_root=true` 取未归档图片：
+
+```bash
+# 新建目录
+curl -X POST http://localhost:3000/api/folders \
+  -H "Content-Type: application/json" \
+  -d '{"name":"产品截图","parent_id":null}'
+
+# 移动图片到目录
+curl -X POST http://localhost:3000/api/images/move \
+  -H "Content-Type: application/json" \
+  -d '{"hashes":["a1b2c3d4"],"folder_id":1}'
+
+# 查询目录内的图片 / 未归档的图片
+curl "http://localhost:3000/api/images/query?folder_id=1"
+curl "http://localhost:3000/api/images/query?in_root=true"
+```
+
+上传时带上 `folder_id` 字段可直接把图片存入指定目录：
+
+```bash
+curl -F "file=@image.jpg" -F "folder_id=1" http://localhost:3000/upload
+```
 
 ## 配置
 

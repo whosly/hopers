@@ -107,6 +107,36 @@
             </tr>
             <tr>
               <td><span class="method get">GET</span></td>
+              <td><code class="mono">/api/folders</code></td>
+              <td>获取目录树（含各目录图片数与子目录数）</td>
+            </tr>
+            <tr>
+              <td><span class="method post">POST</span></td>
+              <td><code class="mono">/api/folders</code></td>
+              <td>新建目录，字段 <code class="mono">name</code>、<code class="mono">parent_id</code>（根目录传 <code class="mono">null</code>）</td>
+            </tr>
+            <tr>
+              <td><span class="method get">GET</span></td>
+              <td><code class="mono">/api/folders/list</code></td>
+              <td>获取目录平铺列表（按 id 升序）</td>
+            </tr>
+            <tr>
+              <td><span class="method patch">PATCH</span></td>
+              <td><code class="mono">/api/folders/{id}</code></td>
+              <td>重命名目录，字段 <code class="mono">name</code></td>
+            </tr>
+            <tr>
+              <td><span class="method delete">DELETE</span></td>
+              <td><code class="mono">/api/folders/{id}</code></td>
+              <td>删除目录及其子目录，目录内图片回到根目录</td>
+            </tr>
+            <tr>
+              <td><span class="method post">POST</span></td>
+              <td><code class="mono">/api/images/move</code></td>
+              <td>移动图片到目录，字段 <code class="mono">hashes</code>、<code class="mono">folder_id</code>（传 <code class="mono">null</code> 表示回到根目录）</td>
+            </tr>
+            <tr>
+              <td><span class="method get">GET</span></td>
               <td><code class="mono">/api/stats</code></td>
               <td>图片存储统计：总量、体积、按类型与按时间分组</td>
             </tr>
@@ -160,6 +190,8 @@
             <tr><td><code class="mono">min_size</code> / <code class="mono">max_size</code></td><td>字节</td><td>体积区间过滤</td></tr>
             <tr><td><code class="mono">start_time</code> / <code class="mono">end_time</code></td><td>时间</td><td>上传时间区间过滤</td></tr>
             <tr><td><code class="mono">search</code></td><td>字符串</td><td>按哈希或文件名模糊搜索</td></tr>
+            <tr><td><code class="mono">folder_id</code></td><td>整数</td><td>只返回指定目录下的图片</td></tr>
+            <tr><td><code class="mono">in_root</code></td><td>布尔</td><td>只返回未归档到任何目录的图片</td></tr>
           </tbody>
         </table>
       </div>
@@ -259,6 +291,30 @@
           <button class="copy-btn" data-copy>复制</button>
         </div>
         <div class="code-body">curl "http://localhost:3000/api/images/query?mime_type=image/png&limit=10&order_by=size&order_dir=desc"</div>
+      </div>
+
+      <h3>目录管理</h3>
+      <p>目录是逻辑结构，图片始终按内容哈希存放，归档关系单独记录，同一张图片可同时属于多个目录。</p>
+      <div class="code-block">
+        <div class="code-head">
+          <span class="code-lang">bash</span>
+          <button class="copy-btn" data-copy>复制</button>
+        </div>
+        <div class="code-body"># 新建目录（parent_id 为 null 表示根目录）
+curl -X POST http://localhost:3000/api/folders \
+  -H "Content-Type: application/json" \
+  -d '{"name":"产品截图","parent_id":null}'
+
+# 移动图片到目录（folder_id 为 null 表示回到根目录）
+curl -X POST http://localhost:3000/api/images/move \
+  -H "Content-Type: application/json" \
+  -d '{"hashes":["a1b2c3d4"],"folder_id":1}'
+
+# 查询目录内的图片
+curl "http://localhost:3000/api/images/query?folder_id=1"
+
+# 查询未归档的图片
+curl "http://localhost:3000/api/images/query?in_root=true"</div>
       </div>
 
       <h3>在网页中直接使用</h3>
