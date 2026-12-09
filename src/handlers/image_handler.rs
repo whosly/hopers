@@ -12,7 +12,7 @@ use crate::config::AppConfig;
 use crate::models::{Base64ImageResponse, ImageQuery, ImageTransformParams, UploadResponse};
 use crate::repositories::{FolderRepository, FolderRepositoryTrait};
 use crate::services::{CacheService, FolderService, ImageService, ImageTransformService};
-use crate::utils::{AppError, sanitize_log_text};
+use crate::utils::{AppError, sanitize_log_text, sanitize_original_name};
 
 /// 安全地插入响应头
 ///
@@ -51,6 +51,7 @@ pub async fn upload_image(
 
     let mut file_data: Option<Vec<u8>> = None;
     let mut folder_id: Option<i32> = None;
+    let mut original_name: Option<String> = None;
 
     while let Some(field) = multipart.next_field().await.map_err(|e| {
         error!("解析multipart数据失败: {}", e);
@@ -59,6 +60,9 @@ pub async fn upload_image(
         let name = field.name().unwrap_or("").to_string();
 
         if name == "file" {
+            // 原始文件名只作为元信息保留，需在消费字段前取出
+            original_name = field.file_name().and_then(sanitize_original_name);
+
             // 读取文件数据
             let data = field.bytes().await.map_err(|e| {
                 error!("读取文件数据失败: {}", e);
@@ -86,7 +90,7 @@ pub async fn upload_image(
     info!("开始保存图片: {}字节", data.len());
 
     // 保存图片（后端会自动检测真实文件类型）
-    let image_info = ImageService::save_image(app_state.db_pool(), &data).await?;
+    let image_info = ImageService::save_image(app_state.db_pool(), &data, original_name).await?;
 
     // 若指定了文件夹，建立归属关联
     if let Some(fid) = folder_id {

@@ -72,7 +72,16 @@ impl ImageRepository {
         }
 
         if let Some(search) = &query.search {
-            condition = condition.add(image::Column::Hash.contains(search));
+            // 搜索同时命中哈希与原始文件名
+            //
+            // 图片按内容哈希寻址，磁盘名与 URL 标识都是哈希串，
+            // 原始文件名是额外保留的元信息，因此两者都要能搜到。
+            // 用 any() 包住两个条件，避免与外层其他过滤条件混淆成 OR 优先级。
+            condition = condition.add(
+                Condition::any()
+                    .add(image::Column::Hash.contains(search))
+                    .add(image::Column::OriginalName.contains(search)),
+            );
         }
 
         // 文件夹过滤
@@ -348,5 +357,125 @@ impl ImageRepositoryTrait for ImageRepository {
             by_type,
             by_time,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use sea_orm::{ActiveModelTrait, ActiveValue::Set, Database, DatabaseConnection, DbErr};
+    use sea_orm_migration::MigratorTrait;
+    use std::sync::Arc;
+
+    use super::{ImageRepository, ImageRepositoryTrait};
+    use crate::entities::image;
+    use crate::migrations::Migrator;
+    use crate::models::ImageQuery;
+
+    /// 在内存 SQLite 上执行全部迁移，返回连接
+    async fn migrated_connection() -> Result<DatabaseConnection, DbErr> {
+        let db = Database::connect("sqlite::memory:").await?;
+        Migrator::up(&db, None).await?;
+        Ok(db)
+    }
+
+    /// 插入一条图片记录
+    async fn insert_image(
+        db: &DatabaseConnection,
+        hash: &str,
+        mime_type: &str,
+        original_name: Option<&str>,
+    ) {
+        image::ActiveModel {
+            hash: Set(hash.to_owned()),
+            size: Set(1024),
+            mime_type: Set(mime_type.to_owned()),
+            created_at: Set(chrono::Utc::now()),
+            last_accessed: Set(None),
+            extension: Set("png".to_owned()),
+            original_name: Set(original_name.map(|n| n.to_owned())),
+            access_count: Set(0),
+        }
+        .insert(db)
+        .await
+        .expect("插入图片记录失败");
+    }
+
+    fn repo(db: &DatabaseConnection) -> ImageRepository {
+        ImageRepository::new(Arc::new(db.clone()))
+    }
+
+    #[tokio::test]
+    async fn search_matches_hash() {
+        let db = migrated_connection().await.expect("迁移执行失败");
+        insert_image(&db, "a1b2c3d4", "image/png", Some("风景.png")).await;
+
+        let result = repo(&db)
+            .find_by_query(&ImageQuery {
+                search: Some("a1b2".to_owned()),
+                ..Default::default()
+            })
+            .await
+            .expect("查询失败");
+
+        assert_eq!(result.total, 1);
+        assert_eq!(result.items[0].hash, "a1b2c3d4");
+    }
+
+    #[tokio::test]
+    async fn search_matches_original_name() {
+        let db = migrated_connection().await.expect("迁移执行失败");
+        insert_image(&db, "a1b2c3d4", "image/png", Some("风景.png")).await;
+        insert_image(&db, "ffff0000", "image/jpeg", Some("avatar.jpg")).await;
+
+        let result = repo(&db)
+            .find_by_query(&ImageQuery {
+                search: Some("风景".to_owned()),
+                ..Default::default()
+            })
+            .await
+            .expect("查询失败");
+
+        assert_eq!(result.total, 1);
+        assert_eq!(result.items[0].hash, "a1b2c3d4");
+        assert_eq!(result.items[0].original_name.as_deref(), Some("风景.png"));
+    }
+
+    /// 搜索条件是 OR，但必须与其它过滤条件保持 AND 关系，
+    /// 否则按名称命中的图片会绕过格式、体积等过滤。
+    #[tokio::test]
+    async fn search_or_does_not_bypass_other_filters() {
+        let db = migrated_connection().await.expect("迁移执行失败");
+        insert_image(&db, "a1b2c3d4", "image/png", Some("风景.png")).await;
+        insert_image(&db, "ffff0000", "image/jpeg", Some("风景.jpg")).await;
+
+        let result = repo(&db)
+            .find_by_query(&ImageQuery {
+                search: Some("风景".to_owned()),
+                mime_type: Some("image/png".to_owned()),
+                ..Default::default()
+            })
+            .await
+            .expect("查询失败");
+
+        assert_eq!(result.total, 1);
+        assert_eq!(result.items[0].hash, "a1b2c3d4");
+    }
+
+    /// 存量图片没有原始文件名，搜索不应因空值而漏掉哈希命中
+    #[tokio::test]
+    async fn search_works_for_images_without_original_name() {
+        let db = migrated_connection().await.expect("迁移执行失败");
+        insert_image(&db, "a1b2c3d4", "image/png", None).await;
+
+        let result = repo(&db)
+            .find_by_query(&ImageQuery {
+                search: Some("a1b2".to_owned()),
+                ..Default::default()
+            })
+            .await
+            .expect("查询失败");
+
+        assert_eq!(result.total, 1);
+        assert!(result.items[0].original_name.is_none());
     }
 }

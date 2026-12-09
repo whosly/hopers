@@ -83,7 +83,7 @@
         <div class="compact-bar">
           <div class="compact-search">
             <span class="ico">⌕</span>
-            <input class="input" id="f-search" type="search" placeholder="搜索哈希…">
+            <input class="input" id="f-search" type="search" placeholder="搜索哈希 / 文件名…">
           </div>
 
           <div class="filter-wrap">
@@ -745,7 +745,9 @@ function renderGrid() {
 
         const name = document.createElement("div");
         name.className = "name";
-        name.textContent = fmt.hash(img.hash, 16);
+        // 主行显示原始文件名，存量图片没有该信息时回退到哈希
+        name.textContent = img.original_name || fmt.hash(img.hash, 16);
+        name.title = img.original_name ? img.original_name : img.hash;
 
         const sub = document.createElement("div");
         sub.className = "sub";
@@ -790,7 +792,7 @@ function renderTable() {
 
     const thead = document.createElement("thead");
     const hr = document.createElement("tr");
-    ["预览", "哈希", "格式", "体积", "访问", "上传时间", "操作"].forEach((h) => {
+    ["预览", "原始名称", "哈希", "格式", "体积", "访问", "上传时间", "操作"].forEach((h) => {
         const th = document.createElement("th");
         th.textContent = h;
         hr.appendChild(th);
@@ -817,6 +819,11 @@ function renderTable() {
             );
         };
         tdPreview.appendChild(im);
+
+        const tdName = document.createElement("td");
+        // 存量图片没有记录原始文件名，此处显示占位符
+        tdName.textContent = img.original_name || "—";
+        tdName.title = img.original_name || "";
 
         const tdHash = document.createElement("td");
         const code = document.createElement("code");
@@ -853,7 +860,7 @@ function renderTable() {
         );
         tdAct.appendChild(acts);
 
-        tr.append(tdPreview, tdHash, tdMime, tdSize, tdAccess, tdTime, tdAct);
+        tr.append(tdPreview, tdName, tdHash, tdMime, tdSize, tdAccess, tdTime, tdAct);
         tbody.appendChild(tr);
     });
 
@@ -1160,6 +1167,7 @@ function renderDetail(info) {
     const kv = document.createElement("dl");
     kv.className = "kv";
     [
+        ["原始文件名", info.original_name || "未记录"],
         ["哈希", info.hash, "hash"],
         ["格式", fmt.mime(info.mime_type)],
         ["原始 MIME", info.mime_type],
@@ -1505,10 +1513,22 @@ function initEvents() {
    启动
    -------------------------------------------------------------------------- */
 
+/**
+ * 从 URL 读取搜索词
+ *
+ * 总览页的全局搜索跳转到本页面时带上 ?q=，这里把它填回搜索框，
+ * 否则跳过来后搜索词丢失，结果与用户预期不符。
+ */
+function initSearchFromUrl() {
+    const q = new URLSearchParams(location.search).get("q");
+    if (q) $("f-search").value = q.trim();
+}
+
 async function init() {
     initEvents();
     initFilter();
     initUpload();
+    initSearchFromUrl();
 
     await loadTree();
     renderTree();

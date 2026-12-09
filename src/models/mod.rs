@@ -16,6 +16,12 @@ pub struct ImageInfo {
     pub last_accessed: Option<DateTime<Utc>>,
     /// 文件扩展名
     pub extension: String,
+    /// 上传时的原始文件名
+    ///
+    /// 文件按内容哈希寻址，磁盘上的文件名与 URL 标识都由哈希决定，
+    /// 原始文件名仅作为元信息保留，供后台展示与按文件名搜索。
+    /// 存量图片没有该信息时为 None。
+    pub original_name: Option<String>,
     /// 访问次数
     pub access_count: i64,
 }
@@ -28,7 +34,7 @@ impl ImageInfo {
 }
 
 /// 图片查询参数
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Default, Deserialize)]
 pub struct ImageQuery {
     /// 分页大小
     pub limit: Option<u64>,
@@ -48,7 +54,7 @@ pub struct ImageQuery {
     pub start_time: Option<DateTime<Utc>>,
     /// 结束时间
     pub end_time: Option<DateTime<Utc>>,
-    /// 搜索关键词（文件名）
+    /// 搜索关键词（哈希或原始文件名）
     pub search: Option<String>,
     /// 文件夹过滤
     ///

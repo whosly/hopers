@@ -83,7 +83,7 @@
             <tr>
               <td><span class="method get">GET</span></td>
               <td><code class="mono">/images/{hash}/info</code></td>
-              <td>获取图片元数据（格式、体积、访问次数、时间）</td>
+              <td>获取图片元数据（原始文件名、格式、体积、访问次数、时间）</td>
             </tr>
             <tr>
               <td><span class="method post">POST</span></td>
@@ -194,7 +194,7 @@
             <tr><td><code class="mono">mime_type</code></td><td>字符串</td><td>按 MIME 类型过滤，如 <code class="mono">image/png</code></td></tr>
             <tr><td><code class="mono">min_size</code> / <code class="mono">max_size</code></td><td>字节</td><td>体积区间过滤</td></tr>
             <tr><td><code class="mono">start_time</code> / <code class="mono">end_time</code></td><td>时间</td><td>上传时间区间过滤</td></tr>
-            <tr><td><code class="mono">search</code></td><td>字符串</td><td>按哈希或文件名模糊搜索</td></tr>
+            <tr><td><code class="mono">search</code></td><td>字符串</td><td>按哈希或原始文件名模糊搜索</td></tr>
             <tr><td><code class="mono">folder_id</code></td><td>整数</td><td>只返回指定目录下的图片</td></tr>
             <tr><td><code class="mono">in_root</code></td><td>布尔</td><td>只返回未归档到任何目录的图片</td></tr>
           </tbody>
@@ -297,6 +297,14 @@
         </div>
         <div class="code-body">curl "http://localhost:3000/api/images/query?mime_type=image/png&limit=10&order_by=size&order_dir=desc"</div>
       </div>
+
+      <h3>存储与命名</h3>
+      <p>
+        图片按内容哈希（SHA-256）寻址：磁盘文件名与 URL 标识都由哈希决定，
+        因此同一份内容只存一份，重复上传自动去重。
+        上传时的原始文件名作为元信息保留在
+        <code class="mono">original_name</code> 字段中，仅用于展示与按文件名搜索，不参与寻址。
+      </p>
 
       <h3>目录管理</h3>
       <p>目录是逻辑结构，图片始终按内容哈希存放，归档关系单独记录，同一张图片可同时属于多个目录。</p>

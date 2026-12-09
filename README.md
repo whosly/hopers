@@ -6,14 +6,12 @@
 
 <p>
   <img src="https://img.shields.io/badge/Rust-1.85+-orange.svg?style=flat-square" alt="Rust Version">
-  <img src="https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square" alt="License">
+  <img src="https://img.shields.io/badge/License-Apache License 2.0-blue.svg?style=flat-square" alt="License">
   <img src="https://img.shields.io/badge/Status-Production%20Ready-green.svg?style=flat-square" alt="Status">
   <img src="https://img.shields.io/badge/Platform-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey.svg?style=flat-square" alt="Platform">
 </p>
 
-** 高性能 Rust 图床服务 • 支持实时转换和智能缓存**
-
-</div>
+**高性能 Rust 图床服务 • 支持实时转换和智能缓存**
 
 ---
 
@@ -32,7 +30,7 @@
 - **智能缓存** - 自动缓存转换结果，支持LRU清理策略
 - **去重存储** - SHA256哈希去重，避免重复存储
 - **目录管理** - 逻辑目录树，多级嵌套；图片可归档到目录，也可随时移回根目录
-- **管理面板** - 内置Web管理界面，支持缓存管理和系统监控
+- **管理面板** - 内置Web管理界面，支持缓存管理、配置和系统监控
 
 ## 统架构
 
@@ -162,6 +160,20 @@ flowchart TD
     style Config fill:#e8eaf6,stroke:#3f51b5,stroke-width:2px
 ```
 
+### 存储模型
+
+图片按内容哈希（SHA-256）寻址，这是本项目的既定架构决策，不随上传文件名变化：
+
+| 维度 | 规则 |
+|------|------|
+| 数据库主键 | 内容哈希，64 位十六进制 |
+| 磁盘路径 | `uploads/<hash[0..2]>/<hash[2..4]>/<hash>.<ext>`，按哈希前 4 位两级分片 |
+| 扩展名 | 由文件内容嗅探出的真实 MIME 推导，不信任客户端提供的扩展名 |
+| 访问标识 | URL 使用哈希，转换参数以 `@` 追加在哈希之后 |
+| 原始文件名 | 作为元信息存于 `images.original_name` 列，仅用于展示与按文件名搜索，不参与寻址 |
+
+由此带来的性质：同一份内容只存一份，重复上传自动去重；文件名可随意修改而不影响已有链接；目录是逻辑结构，与磁盘路径解耦。
+
 ## 快速开始
 
 ### 本地运行
@@ -221,6 +233,8 @@ http://localhost:3000/images/a1b2c3d4...@w800_h600_jpeg_q90
 ## 目录管理
 
 目录是逻辑结构：图片始终按内容哈希存放在 `uploads/` 下，归档关系单独记录，因此同一张图片可以同时属于多个目录，磁盘上不会产生副本。根目录存放未归档的图片，同时可以包含一级子目录。
+
+上传时记录的原始文件名保留在 `images.original_name` 列，后台列表与详情会展示；`/api/images/query` 的 `search` 参数同时匹配哈希与原始文件名。存量图片上传时没有记录过文件名，该字段为空，后台显示为占位符。
 
 | 方法 | 路径 | 说明 |
 |------|------|------|

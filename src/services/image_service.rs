@@ -35,7 +35,15 @@ impl ImageService {
     }
 
     /// 保存上传的图片文件
-    pub async fn save_image(pool: &DatabasePool, data: &[u8]) -> Result<ImageInfo, AppError> {
+    ///
+    /// `original_name` 为上传时的原始文件名，仅作为元信息落库；
+    /// 文件在磁盘上仍按内容哈希寻址，重复上传同一份内容会命中去重，
+    /// 此时保留首次记录的原始文件名。
+    pub async fn save_image(
+        pool: &DatabasePool,
+        data: &[u8],
+        original_name: Option<String>,
+    ) -> Result<ImageInfo, AppError> {
         // 验证文件是否为空
         if data.is_empty() {
             return Err(AppError::InvalidFile);
@@ -71,6 +79,7 @@ impl ImageService {
             created_at: Utc::now(),
             last_accessed: None,
             extension,
+            original_name,
             access_count: 0,
         };
 

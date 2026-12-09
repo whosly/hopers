@@ -25,6 +25,12 @@ pub struct Model {
     /// 文件扩展名
     pub extension: String,
 
+    /// 上传时的原始文件名
+    ///
+    /// 文件按内容哈希寻址，原始文件名只是保留的元信息，
+    /// 用于后台展示与按文件名搜索。存量图片没有该信息时为 NULL。
+    pub original_name: Option<String>,
+
     /// 访问次数
     #[sea_orm(default_value = 0)]
     pub access_count: i64,
@@ -44,6 +50,7 @@ impl From<Model> for crate::models::ImageInfo {
             created_at: model.created_at,
             last_accessed: model.last_accessed,
             extension: model.extension,
+            original_name: model.original_name,
             access_count: model.access_count,
         }
     }
@@ -58,6 +65,7 @@ impl From<&crate::models::ImageInfo> for ActiveModel {
             created_at: Set(info.created_at),
             last_accessed: Set(info.last_accessed),
             extension: Set(info.extension.clone()),
+            original_name: Set(info.original_name.clone()),
             access_count: Set(info.access_count),
         }
     }
