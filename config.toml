@@ -95,3 +95,13 @@ max_lifetime = "30m"
 # SQLite: "sqlite:./data/images.db"
 # PostgreSQL: "postgres://username:password@localhost:5432/images"
 # MySQL: "mysql://username:password@localhost:3306/images"
+
+# ========================================
+# 站点入口配置
+# ========================================
+
+[site]
+# 是否开放 API 文档页（关闭后 /docs 返回 404，产品首页隐藏「API 文档」入口）
+enable_docs = true
+# 是否开放后台控制台（关闭后 /admin 等控制台页面返回 404，产品首页隐藏「进入控制台」入口）
+enable_admin = true

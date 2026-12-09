@@ -1,11 +1,17 @@
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use crate::utils::{AppError, ByteSize, Duration};
 
 /// 全局配置实例
 static CONFIG: OnceLock<AppConfig> = OnceLock::new();
+
+/// 运行时使用的配置文件路径
+///
+/// 以环境变量方式启动（容器内）时没有配置文件，此处为空，
+/// 系统设置页也就无法把开关回写到文件。
+static CONFIG_PATH: OnceLock<PathBuf> = OnceLock::new();
 
 /// 应用配置结构体
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -15,6 +21,19 @@ pub struct AppConfig {
     pub database: DatabaseConfig,
     pub logging: LoggingConfig,
     pub cache: CacheConfig,
+    pub site: SiteConfig,
+}
+
+/// 站点入口配置
+///
+/// 这两项决定对外暴露哪些页面：关闭后服务端直接拒绝对应页面的请求，
+/// 首页也不再显示相应入口。
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct SiteConfig {
+    /// 是否开放 API 文档页（关闭后 `/docs` 返回 404）
+    pub enable_docs: bool,
+    /// 是否开放后台控制台（关闭后 `/admin` 等控制台页面返回 404）
+    pub enable_admin: bool,
 }
 
 /// 服务器配置
@@ -136,6 +155,10 @@ impl Default for AppConfig {
                 min_heat_score: 0.1,
                 space_threshold_percent: 0.8, // 80%使用率时才触发热度清理
             },
+            site: SiteConfig {
+                enable_docs: true,
+                enable_admin: true,
+            },
         }
     }
 }
@@ -145,7 +168,7 @@ impl AppConfig {
     pub fn load_from_file(config_path: &str) -> Result<Self, AppError> {
         let settings = config::Config::builder()
             .add_source(config::File::with_name(config_path))
-            .add_source(config::Environment::with_prefix("HOPERS"))
+            .add_source(env_source())
             .build()
             .map_err(|e| AppError::Internal(format!("配置加载失败: {}", e)))?;
 
@@ -254,6 +277,16 @@ max_lifetime = "30m"
 # SQLite: "sqlite:./data/images.db"
 # PostgreSQL: "postgres://username:password@localhost:5432/images"
 # MySQL: "mysql://username:password@localhost:3306/images"
+
+# ========================================
+# 站点入口配置
+# ========================================
+
+[site]
+# 是否开放 API 文档页（关闭后 /docs 返回 404，产品首页隐藏「API 文档」入口）
+enable_docs = true
+# 是否开放后台控制台（关闭后 /admin 等控制台页面返回 404，产品首页隐藏「进入控制台」入口）
+enable_admin = true
 "#;
 
         std::fs::write(config_path, default_config_content)
@@ -265,7 +298,7 @@ max_lifetime = "30m"
     /// 从环境变量加载配置
     pub fn load_from_env_only() -> Result<Self, AppError> {
         let settings = config::Config::builder()
-            .add_source(config::Environment::with_prefix("HOPERS"))
+            .add_source(env_source())
             .build()
             .map_err(|e| AppError::Internal(format!("环境变量配置加载失败: {}", e)))?;
 
@@ -280,7 +313,7 @@ max_lifetime = "30m"
                 match config::Config::try_from(&default_config) {
                     Ok(default_settings) => config::Config::builder()
                         .add_source(default_settings)
-                        .add_source(config::Environment::with_prefix("HOPERS"))
+                        .add_source(env_source())
                         .build()
                         .and_then(|c| c.try_deserialize::<Self>())
                         .or(Ok::<Self, config::ConfigError>(default_config)),
@@ -297,11 +330,15 @@ max_lifetime = "30m"
     pub fn init(config_path: Option<&str>) -> Result<(), AppError> {
         let config = if let Some(config_file) = config_path {
             // 明确指定了配置文件路径，尝试加载
+            record_config_path(config_file);
             Self::load_from_file(config_file)?
         } else {
             // 未指定配置文件，尝试默认路径，失败则使用环境变量
             match Self::load_from_file("config") {
-                Ok(config) => config,
+                Ok(config) => {
+                    record_config_path("config");
+                    config
+                }
                 Err(_) => {
                     // 检查是否在容器环境中（通过检查常见的容器环境变量或/.dockerenv文件）
                     let is_container = std::env::var("HOPERS_SERVER_HOST").is_ok()
@@ -372,5 +409,216 @@ max_lifetime = "30m"
     /// 获取缓存控制头
     pub fn cache_control_header(&self) -> String {
         format!("public, max-age={}", self.cache.max_age.as_seconds())
+    }
+}
+
+/// 环境变量配置源
+///
+/// 前缀 `HOPERS_`，嵌套项用双下划线分隔：
+/// `HOPERS_SERVER__PORT=8080` 覆盖 `server.port`，
+/// `HOPERS_SITE__ENABLE_DOCS=false` 覆盖 `site.enable_docs`。
+fn env_source() -> config::Environment {
+    config::Environment::with_prefix("HOPERS")
+        .prefix_separator("_")
+        .separator("__")
+}
+
+/// 记录运行时使用的配置文件路径
+///
+/// 传入的路径不带扩展名时（`config`），按 TOML 约定补成 `config.toml`。
+fn record_config_path(path: &str) {
+    let given = Path::new(path);
+    let resolved = if given.extension().is_some() {
+        given.to_path_buf()
+    } else {
+        let mut with_toml = given.to_path_buf();
+        with_toml.set_extension("toml");
+        if with_toml.exists() || !given.exists() {
+            with_toml
+        } else {
+            given.to_path_buf()
+        }
+    };
+
+    let _ = CONFIG_PATH.set(resolved);
+}
+
+/// 运行时使用的配置文件路径
+///
+/// 以环境变量方式启动时没有配置文件，返回 `None`。
+pub fn config_file_path() -> Option<&'static Path> {
+    CONFIG_PATH.get().map(PathBuf::as_path)
+}
+
+/// 把站点开关回写到配置文件
+///
+/// 只改写 `[site]` 段内的两个布尔项，文件其余内容（含注释）原样保留。
+pub fn write_site_flags(enable_docs: bool, enable_admin: bool) -> Result<(), AppError> {
+    let path = config_file_path().ok_or_else(|| {
+        AppError::Internal("当前以环境变量方式启动，没有配置文件可供写入".to_string())
+    })?;
+
+    let content = std::fs::read_to_string(path)?;
+    let updated = update_site_section(&content, enable_docs, enable_admin);
+    std::fs::write(path, updated)?;
+
+    Ok(())
+}
+
+/// 更新配置文件 `[site]` 段中的开关值
+///
+/// 只处理 `[site]` 段：段内已存在的键就地改写，缺失的键补在段尾，
+/// 整个段缺失时追加到文件末尾。注释与其他配置项保持原样。
+fn update_site_section(content: &str, enable_docs: bool, enable_admin: bool) -> String {
+    let wanted = [("enable_docs", enable_docs), ("enable_admin", enable_admin)];
+    let lines: Vec<String> = content.split_inclusive('\n').map(str::to_string).collect();
+
+    let site_start = lines.iter().position(|line| line.trim() == "[site]");
+
+    // 取出 [site] 段内的行，段尾为下一个以 '[' 开头的行
+    let (section, tail_start) = match site_start {
+        Some(start) => {
+            let end = lines
+                .iter()
+                .enumerate()
+                .skip(start + 1)
+                .find(|(_, line)| line.trim_start().starts_with('['))
+                .map(|(index, _)| index)
+                .unwrap_or(lines.len());
+            (lines[start + 1..end].to_vec(), end)
+        }
+        None => (Vec::new(), lines.len()),
+    };
+    let mut section = section;
+
+    for (key, value) in wanted {
+        let mut found = false;
+        for line in section.iter_mut() {
+            if let Some((existing, indent)) = parse_config_key(line)
+                && existing == key
+            {
+                *line = format!("{indent}{key} = {value}\n");
+                found = true;
+                break;
+            }
+        }
+        if !found {
+            section.push(format!("{key} = {value}\n"));
+        }
+    }
+
+    let mut result: Vec<String> = Vec::with_capacity(lines.len() + section.len() + 2);
+    match site_start {
+        Some(start) => {
+            result.extend_from_slice(&lines[..start + 1]);
+            result.extend(section);
+            result.extend_from_slice(&lines[tail_start..]);
+        }
+        None => {
+            result.extend_from_slice(&lines);
+            // 追加位置在文件末尾，先保证前一行有换行符
+            if let Some(last) = result.last_mut()
+                && !last.ends_with('\n')
+            {
+                last.push('\n');
+            }
+            result.push("\n[site]\n".to_string());
+            result.extend(section);
+        }
+    }
+
+    result.concat()
+}
+
+/// 解析形如 `enable_docs = true` 的配置行
+///
+/// 返回键名与行首缩进；不是键值行时返回 `None`。
+fn parse_config_key(line: &str) -> Option<(String, String)> {
+    // 行尾注释不参与解析
+    let body = line.split('#').next()?.trim_end();
+    let (key, _) = body.split_once('=')?;
+    let key = key.trim();
+    if key.is_empty() {
+        return None;
+    }
+
+    let indent = &body[..body.len() - body.trim_start().len()];
+    Some((key.to_string(), indent.to_string()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SAMPLE: &str = r#"# 服务配置
+[server]
+host = "0.0.0.0"
+port = 3000
+
+# 缓存配置
+[cache]
+enable_transform_cache = true
+"#;
+
+    #[test]
+    fn creates_site_section_when_missing() {
+        let updated = update_site_section(SAMPLE, false, true);
+
+        assert!(updated.contains("[site]"));
+        assert!(updated.contains("enable_docs = false"));
+        assert!(updated.contains("enable_admin = true"));
+        // 原有内容保持不变
+        assert!(updated.contains("port = 3000"));
+        assert!(updated.contains("enable_transform_cache = true"));
+    }
+
+    #[test]
+    fn overwrites_existing_site_section() {
+        let original = "\
+[site]
+# 站点入口
+enable_docs = true
+enable_admin = true
+
+[cache]
+max_age = \"1y\"
+";
+        let updated = update_site_section(original, false, false);
+
+        assert!(updated.contains("enable_docs = false"));
+        assert!(updated.contains("enable_admin = false"));
+        // 注释与其他段不受影响
+        assert!(updated.contains("# 站点入口"));
+        assert!(updated.contains("[cache]"));
+        assert!(updated.contains("max_age = \"1y\""));
+        // 段内不出现重复键
+        assert_eq!(updated.matches("enable_docs =").count(), 1);
+        assert_eq!(updated.matches("enable_admin =").count(), 1);
+    }
+
+    #[test]
+    fn keeps_indentation_and_adds_missing_key() {
+        let original = "\
+[site]
+  enable_docs = true
+";
+        let updated = update_site_section(original, true, false);
+
+        assert!(updated.contains("  enable_docs = true"));
+        assert!(updated.contains("enable_admin = false"));
+    }
+
+    #[test]
+    fn parses_config_key_line() {
+        assert_eq!(
+            parse_config_key("enable_docs = true # 注释\n"),
+            Some(("enable_docs".to_string(), String::new()))
+        );
+        assert_eq!(
+            parse_config_key("  enable_admin=false\n"),
+            Some(("enable_admin".to_string(), "  ".to_string()))
+        );
+        assert_eq!(parse_config_key("# 只有注释\n"), None);
+        assert_eq!(parse_config_key("[site]\n"), None);
     }
 }

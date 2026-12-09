@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="/assets/theme.css?v={{ASSET_VERSION}}">
 <link rel="stylesheet" href="/assets/admin.css?v={{ASSET_VERSION}}">
 </head>
-<body>
+<body data-site-docs="{{SITE_DOCS}}">
 <div class="admin-shell">
 
   <!-- ============ 侧边栏 ============ -->
@@ -62,12 +62,46 @@
       <div class="page-head">
         <div class="titles">
           <h1>系统设置</h1>
-          <p>查看运行时配置与运行状态（只读，由 config.toml 托管）</p>
+          <p>查看运行时配置与运行状态；站点入口开关可即时调整并写回 config.toml</p>
         </div>
         <div class="actions">
           <button class="btn btn-secondary btn-sm" id="btn-refresh">↻ 刷新</button>
         </div>
       </div>
+
+      <!-- 站点入口 -->
+      <section class="panel">
+        <div class="panel-head">
+          <h2>站点入口</h2>
+          <span class="sub">控制对外暴露哪些页面</span>
+        </div>
+        <div class="panel-body">
+          <div class="switch-row">
+            <div class="switch-text">
+              <span class="name">API 文档</span>
+              <span class="desc">关闭后 /docs 返回 404，产品首页隐藏「API 文档」入口</span>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="sw-docs">
+              <span class="track"></span>
+            </label>
+          </div>
+          <div class="switch-row">
+            <div class="switch-text">
+              <span class="name">后台控制台</span>
+              <span class="desc">关闭后 /admin 等控制台页面返回 404，产品首页隐藏「进入控制台」入口</span>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="sw-admin">
+              <span class="track"></span>
+            </label>
+          </div>
+          <p class="muted" style="font-size:12.5px;line-height:1.8;margin-top:var(--space-4)">
+            开关保存后立即生效并写回 config.toml。关闭控制台后控制台页面随即不可访问，
+            重新打开需要在当前页面把开关拨回，或修改 config.toml 后重启服务。
+          </p>
+        </div>
+      </section>
 
       <!-- 服务配置 -->
       <section class="panel">
@@ -141,8 +175,10 @@
         <div class="panel-body">
           <p class="muted" style="font-size:13.5px;line-height:1.8">
             当前版本的配置项来自项目根目录下的 <code class="mono" style="color:var(--brand-cyan)">config.toml</code>，
-            修改后需重启服务生效。此处仅用于核对运行中的实际生效值，避免配置漂移导致的排查困难。
-            服务也支持通过 <code class="mono" style="color:var(--brand-cyan)">HOPERS_</code> 前缀的环境变量覆盖配置。
+            除上方「站点入口」两个开关即时生效外，其余配置项修改后需重启服务生效。
+            此处用于核对运行中的实际生效值，避免配置漂移导致的排查困难。
+            服务也支持通过 <code class="mono" style="color:var(--brand-cyan)">HOPERS_</code> 前缀的环境变量覆盖配置，
+            嵌套项用双下划线分隔，例如 <code class="mono" style="color:var(--brand-cyan)">HOPERS_SITE__ENABLE_DOCS=false</code>。
           </p>
         </div>
       </section>
@@ -174,6 +210,24 @@ async function load() {
     }
 }
 
+/** 保存站点入口开关 */
+async function saveSiteSwitches() {
+    const enableDocs = document.getElementById("sw-docs").checked;
+    const enableAdmin = document.getElementById("sw-admin").checked;
+
+    try {
+        await API.call("/api/config/site", {
+            method: "PATCH",
+            body: JSON.stringify({ enable_docs: enableDocs, enable_admin: enableAdmin }),
+        });
+        toast("站点入口开关已保存", "success");
+    } catch (e) {
+        toast("保存失败：" + e.message, "error");
+        // 回滚到服务端的真实状态
+        load();
+    }
+}
+
 function fill(hostId, rows) {
     const host = document.getElementById(hostId);
     host.textContent = "";
@@ -194,7 +248,12 @@ function render() {
     const server = cfg.server || {};
     const storage = cfg.storage || {};
     const cache = cfg.cache || {};
+    const site = cfg.site || {};
     const pool = sys.database_pool || {};
+
+    // 站点入口开关
+    document.getElementById("sw-docs").checked = site.enable_docs !== false;
+    document.getElementById("sw-admin").checked = site.enable_admin !== false;
 
     fill("cfg-server", [
         ["监听主机", server.host || "0.0.0.0"],
@@ -253,6 +312,8 @@ function setText(id, text) {
 }
 
 document.getElementById("btn-refresh").addEventListener("click", load);
+document.getElementById("sw-docs").addEventListener("change", saveSiteSwitches);
+document.getElementById("sw-admin").addEventListener("change", saveSiteSwitches);
 document.getElementById("global-search").addEventListener("keydown", (e) => {
     if (e.key === "Enter" && e.target.value.trim()) {
         location.href = `/admin/images?q=${encodeURIComponent(e.target.value.trim())}`;

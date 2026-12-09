@@ -1,9 +1,54 @@
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tracing::{error, info};
 
 use crate::config::AppConfig;
 use crate::database::{DatabasePool, MigrationManager};
 use crate::utils::AppError;
+
+/// 站点入口开关
+///
+/// 开关值来自 `config.toml` 的 `[site]` 段，启动时读取；
+/// 系统设置页可以修改，修改后立即生效，同时回写配置文件。
+/// 用原子变量承载，是因为它们要在请求处理过程中被频繁读取，
+/// 且会被设置页并发修改。
+#[derive(Debug)]
+pub struct SiteSwitches {
+    /// API 文档页是否开放
+    docs: AtomicBool,
+    /// 后台控制台是否开放
+    admin: AtomicBool,
+}
+
+impl SiteSwitches {
+    /// 按配置初始化开关
+    pub fn from_config(config: &AppConfig) -> Self {
+        Self {
+            docs: AtomicBool::new(config.site.enable_docs),
+            admin: AtomicBool::new(config.site.enable_admin),
+        }
+    }
+
+    /// API 文档页是否开放
+    pub fn docs_enabled(&self) -> bool {
+        self.docs.load(Ordering::Relaxed)
+    }
+
+    /// 后台控制台是否开放
+    pub fn admin_enabled(&self) -> bool {
+        self.admin.load(Ordering::Relaxed)
+    }
+
+    /// 设置 API 文档页开关
+    pub fn set_docs_enabled(&self, enabled: bool) {
+        self.docs.store(enabled, Ordering::Relaxed);
+    }
+
+    /// 设置后台控制台开关
+    pub fn set_admin_enabled(&self, enabled: bool) {
+        self.admin.store(enabled, Ordering::Relaxed);
+    }
+}
 
 /// 应用程序全局状态
 ///
@@ -16,6 +61,8 @@ pub struct AppState {
     db_pool: Arc<DatabasePool>,
     /// 应用配置
     config: Arc<AppConfig>,
+    /// 站点入口开关
+    site: Arc<SiteSwitches>,
 }
 
 impl AppState {
@@ -41,9 +88,16 @@ impl AppState {
         // 执行数据库健康检查
         db_pool.health_check().await?;
 
+        // 站点入口开关
+        let site = Arc::new(SiteSwitches::from_config(&config));
+
         info!("应用状态初始化完成");
 
-        Ok(Self { db_pool, config })
+        Ok(Self {
+            db_pool,
+            config,
+            site,
+        })
     }
 
     /// 获取数据库连接池
@@ -54,6 +108,11 @@ impl AppState {
     /// 获取应用配置
     pub fn config(&self) -> &AppConfig {
         &self.config
+    }
+
+    /// 获取站点入口开关
+    pub fn site(&self) -> &SiteSwitches {
+        &self.site
     }
 
     /// 执行健康检查

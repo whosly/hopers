@@ -99,6 +99,11 @@ pub async fn get_system_stats(
                     "enable_transform_cache": config.cache.enable_transform_cache,
                     "max_cache_entries": config.cache.max_cache_entries,
                     "max_cache_size": config.cache.max_cache_size.as_bytes(),
+                },
+                // 站点入口开关取运行时状态：设置页改过后配置快照已是旧值
+                "site": {
+                    "enable_docs": app_state.site().docs_enabled(),
+                    "enable_admin": app_state.site().admin_enabled(),
                 }
             },
             "timestamp": now_timestamp()

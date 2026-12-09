@@ -257,11 +257,34 @@ curl -F "file=@image.jpg" -F "folder_id=1" http://localhost:3000/upload
 
 ## 配置
 
-首次运行时会自动创建 `config.toml` 配置文件，包含所有配置项的详细说明。修改配置后重启服务即可生效。
+首次运行时会自动创建 `config.toml` 配置文件，包含所有配置项的详细说明。修改配置后重启服务即可生效（站点入口两个开关除外，保存即生效）。
 
-也可以通过环境变量覆盖配置，格式为 `HOPERS_` 前缀，如：
+也可以通过环境变量覆盖配置，格式为 `HOPERS_` 前缀；嵌套项用双下划线分隔：
+
 ```bash
-export HOPERS_SERVER_PORT=8080
+export HOPERS_SERVER__PORT=8080
+export HOPERS_SITE__ENABLE_DOCS=false
+```
+
+## 站点入口开关
+
+`config.toml` 的 `[site]` 段决定对外暴露哪些页面：
+
+| 配置项 | 说明 |
+|------|------|
+| `enable_docs` | 是否开放 API 文档页；关闭后 `/docs` 返回 404，产品首页隐藏「API 文档」入口 |
+| `enable_admin` | 是否开放后台控制台；关闭后 `/admin` 等控制台页面返回 404，产品首页隐藏「进入控制台」入口 |
+
+开关可在「系统设置」页调整，保存后立即生效并写回 `config.toml`；也可以直接改配置文件后重启服务。
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| PATCH | `/api/config/site` | 调整站点入口开关，字段 `enable_docs`、`enable_admin` |
+
+```bash
+curl -X PATCH http://localhost:3000/api/config/site \
+  -H "Content-Type: application/json" \
+  -d '{"enable_docs":true,"enable_admin":false}'
 ```
 
 ## 页面入口

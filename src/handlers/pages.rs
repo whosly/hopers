@@ -10,14 +10,21 @@
 //! - `prototypes/assets/*`        → 共用样式与脚本
 
 use axum::{
-    extract::Path,
+    extract::{Path, State},
     http::{HeaderValue, StatusCode, header},
+    middleware::Next,
     response::{IntoResponse, Response},
 };
 use std::sync::OnceLock;
 
+use crate::app_state::AppState;
+
 /// 资源版本占位符，渲染页面时替换为内容哈希
 const ASSET_VERSION_PLACEHOLDER: &str = "{{ASSET_VERSION}}";
+
+/// 站点开关占位符，渲染页面时替换为开关状态
+const SITE_DOCS_PLACEHOLDER: &str = "{{SITE_DOCS}}";
+const SITE_ADMIN_PLACEHOLDER: &str = "{{SITE_ADMIN}}";
 
 /// 产品白皮书首页
 pub const HOME_HTML: &str = include_str!("../../prototypes/index.html");
@@ -53,14 +60,29 @@ pub const DOCS_CSS: &str = include_str!("../../prototypes/assets/docs.css");
 pub const ADMIN_JS: &str = include_str!("../../prototypes/assets/admin.js");
 
 /// 以 HTML 内容类型返回页面
-fn html(body: &'static str) -> Response {
+fn html(body: &'static str, state: &AppState) -> Response {
     (
         StatusCode::OK,
         [(
             header::CONTENT_TYPE,
             HeaderValue::from_static("text/html; charset=utf-8"),
         )],
-        render(body),
+        render(body, state),
+    )
+        .into_response()
+}
+
+/// 页面不存在
+///
+/// 被关闭的入口与真实不存在的路径返回同样的结果，避免暴露内部结构。
+fn not_found() -> Response {
+    (
+        StatusCode::NOT_FOUND,
+        [(
+            header::CONTENT_TYPE,
+            HeaderValue::from_static("text/plain; charset=utf-8"),
+        )],
+        "页面不存在",
     )
         .into_response()
 }
@@ -99,44 +121,82 @@ fn asset_version() -> &'static str {
     })
 }
 
-/// 替换页面中的资源版本占位符
-fn render(body: &'static str) -> String {
+/// 替换页面中的资源版本与站点开关占位符
+fn render(body: &'static str, state: &AppState) -> String {
+    let switches = state.site();
     body.replace(ASSET_VERSION_PLACEHOLDER, asset_version())
+        .replace(SITE_DOCS_PLACEHOLDER, flag_value(switches.docs_enabled()))
+        .replace(SITE_ADMIN_PLACEHOLDER, flag_value(switches.admin_enabled()))
+}
+
+/// 开关状态占位值
+fn flag_value(enabled: bool) -> &'static str {
+    if enabled { "1" } else { "0" }
 }
 
 /// 产品白皮书首页
-pub async fn home_page() -> Response {
-    html(HOME_HTML)
+pub async fn home_page(State(state): State<AppState>) -> Response {
+    html(HOME_HTML, &state)
 }
 
 /// API 文档页
-pub async fn docs_page() -> Response {
-    html(DOCS_HTML)
+pub async fn docs_page(State(state): State<AppState>) -> Response {
+    html(DOCS_HTML, &state)
 }
 
 /// 后台总览
-pub async fn admin_dashboard() -> Response {
-    html(ADMIN_DASHBOARD_HTML)
+pub async fn admin_dashboard(State(state): State<AppState>) -> Response {
+    html(ADMIN_DASHBOARD_HTML, &state)
 }
 
 /// 图片管理
-pub async fn admin_images() -> Response {
-    html(ADMIN_IMAGES_HTML)
+pub async fn admin_images(State(state): State<AppState>) -> Response {
+    html(ADMIN_IMAGES_HTML, &state)
 }
 
 /// 缓存管理
-pub async fn admin_cache() -> Response {
-    html(ADMIN_CACHE_HTML)
+pub async fn admin_cache(State(state): State<AppState>) -> Response {
+    html(ADMIN_CACHE_HTML, &state)
 }
 
 /// 系统设置
-pub async fn admin_settings() -> Response {
-    html(ADMIN_SETTINGS_HTML)
+pub async fn admin_settings(State(state): State<AppState>) -> Response {
+    html(ADMIN_SETTINGS_HTML, &state)
 }
 
 /// 旧版缓存管理入口重定向到后台缓存模块
 pub async fn cache_management_redirect() -> Response {
     axum::response::Redirect::permanent("/admin/cache").into_response()
+}
+
+/// API 文档页访问守卫
+///
+/// 文档页关闭后直接拒绝请求：首页入口只是提示，页面本身不可访问。
+pub async fn guard_docs(
+    State(state): State<AppState>,
+    request: axum::extract::Request,
+    next: Next,
+) -> Response {
+    if state.site().docs_enabled() {
+        next.run(request).await
+    } else {
+        not_found()
+    }
+}
+
+/// 后台控制台访问守卫
+///
+/// 控制台关闭后，控制台相关页面一律拒绝请求。
+pub async fn guard_admin(
+    State(state): State<AppState>,
+    request: axum::extract::Request,
+    next: Next,
+) -> Response {
+    if state.site().admin_enabled() {
+        next.run(request).await
+    } else {
+        not_found()
+    }
 }
 
 /// 静态资源分发

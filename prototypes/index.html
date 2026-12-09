@@ -8,7 +8,7 @@
 <link rel="stylesheet" href="/assets/theme.css?v={{ASSET_VERSION}}">
 <link rel="stylesheet" href="/assets/home.css?v={{ASSET_VERSION}}">
 </head>
-<body>
+<body data-site-docs="{{SITE_DOCS}}" data-site-admin="{{SITE_ADMIN}}">
 
 <nav class="site-nav">
   <div class="container site-nav-inner">
@@ -429,6 +429,24 @@
 <div class="toast-host" id="toastHost"></div>
 
 <script>
+// 站点入口开关：状态由服务端下发，关掉的入口不再展示
+(function () {
+    var body = document.body;
+    var docsOpen = body.dataset.siteDocs !== '0';
+    var adminOpen = body.dataset.siteAdmin !== '0';
+
+    if (!docsOpen) {
+        document.querySelectorAll('a[href="/docs"]').forEach(function (el) {
+            el.remove();
+        });
+    }
+    if (!adminOpen) {
+        document.querySelectorAll('a[href="/admin"], a[href^="/admin/"]').forEach(function (el) {
+            el.remove();
+        });
+    }
+})();
+
 // FAQ 手风琴
 document.querySelectorAll('.faq-q').forEach(function (btn) {
     btn.addEventListener('click', function () {

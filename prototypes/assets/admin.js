@@ -274,6 +274,18 @@ function initNavCollapse() {
 }
 
 /**
+ * 按服务端下发的站点开关隐藏入口
+ *
+ * 文档页关闭后，侧边栏里的「API 文档」入口一并隐藏，
+ * 避免点到打不开的页面。
+ */
+function initSiteEntries() {
+    if (document.body.dataset.siteDocs === "0") {
+        document.querySelectorAll('a[href="/docs"]').forEach((el) => el.remove());
+    }
+}
+
+/**
  * 刷新侧边栏计数徽标
  *
  * 图片数与缓存条目数在所有后台页面共享，这里统一拉取一次，
@@ -309,5 +321,6 @@ document.addEventListener("DOMContentLoaded", () => {
     initHealth();
     initSidebar();
     initNavCollapse();
+    initSiteEntries();
     refreshNavCounts();
 });

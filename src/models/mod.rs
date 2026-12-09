@@ -478,3 +478,36 @@ pub struct FolderDeleteResult {
     /// 删除耗时（毫秒）
     pub duration_ms: u64,
 }
+
+// ==========================================================================
+// 站点入口开关
+// ==========================================================================
+
+/// 站点入口开关状态
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SiteConfigInfo {
+    /// 是否开放 API 文档页
+    pub enable_docs: bool,
+    /// 是否开放后台控制台
+    pub enable_admin: bool,
+}
+
+/// 更新站点入口开关请求
+#[derive(Debug, Deserialize)]
+pub struct UpdateSiteConfigRequest {
+    /// 是否开放 API 文档页
+    pub enable_docs: bool,
+    /// 是否开放后台控制台
+    pub enable_admin: bool,
+}
+
+/// 站点入口开关响应
+#[derive(Debug, Serialize)]
+pub struct SiteConfigResponse {
+    /// 是否成功
+    pub success: bool,
+    /// 响应消息
+    pub message: String,
+    /// 生效后的开关状态
+    pub data: SiteConfigInfo,
+}

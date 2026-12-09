@@ -1,10 +1,12 @@
 pub mod cache_handler;
+pub mod config_handler;
 pub mod folder_handler;
 pub mod health_handler;
 pub mod image_handler;
 pub mod pages;
 
 pub use cache_handler::{auto_cleanup_cache, clear_all_cache, decay_heat_scores, get_cache_stats};
+pub use config_handler::update_site_config;
 pub use folder_handler::{
     create_folder, delete_folder, get_folder_tree, list_folders, move_images, rename_folder,
 };
@@ -15,5 +17,5 @@ pub use image_handler::{
 };
 pub use pages::{
     admin_cache, admin_dashboard, admin_images, admin_settings, cache_management_redirect,
-    docs_page, home_page, serve_asset,
+    docs_page, guard_admin, guard_docs, home_page, serve_asset,
 };
