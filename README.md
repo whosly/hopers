@@ -243,30 +243,47 @@ docker compose logs -f
 不用编排时的最小启动方式：
 
 ```bash
-docker run --rm --pull always -d \
-  -p 3000:3000 \
+docker pull crpi-5erijyxypah62cv9.cn-hangzhou.personal.cr.aliyuncs.com/whosly/hopers:latest
+
+docker run --pull always -d \
+  -p 13000:3000 \
   -v ./uploads:/app/uploads \
   -v ./cache:/app/cache \
   -v ./data:/app/data \
   -v ./logs:/app/logs \
-  whosly/hopers:latest
+  crpi-5erijyxypah62cv9.cn-hangzhou.personal.cr.aliyuncs.com/whosly/hopers:latest
 ```
 
-容器以非 root 用户（uid 1000）运行，宿主机上的 `uploads`、`cache`、`data`、`logs` 目录需要对该用户可写，否则容器内落盘会失败。`deploy.sh` 会在 Linux 上以 root 运行时自动调整属主。配置通过 `HOPERS_` 前缀的环境变量注入，嵌套项用双下划线分隔（如 `HOPERS_STORAGE__LOCAL__UPLOAD_DIR=/app/uploads`）；单下划线只会形成顶层键，不会命中配置项。
+容器以非 root 用户（uid 1000）运行，宿主机上的 `uploads`、`cache`、`data`、`logs` 目录需要对该用户可写，否则容器内落盘会失败。`deploy.sh` 会在 Linux 上以 root 运行时自动调整属主。配置通过 `HOPERS_` 前缀的环境变量注入，嵌套项用双下划线分隔（如 `HOPERS_STORAGE__LOCAL__UPLOAD_DIR=/app/uploads`）；单下划线只会形成顶层键，不会命中配置项。敏感值（对象存储密钥、数据库连接串）写在 `.env` 里，由 compose 注入容器。
 
 ### 自动构建与推送
 
 `.github/workflows/docker-image.yml` 在代码推到 `main` 分支后自动构建镜像并推送到阿里云 ACR（容器镜像服务个人版）：
 
 1. 跑格式检查、静态检查与单元测试，不通过则中止；
-2. 构建 `linux/amd64` 镜像，启动容器做健康检查与页面抽查；
-3. 校验通过后推送镜像，标签为 `latest`、`main` 与 `sha-<提交号>`。
+2. 分别在 amd64 与 arm64 原生 runner 上构建镜像，各自启动容器做健康检查与页面抽查；
+3. 校验通过后推送架构标签（`<标签基名>-amd64` 与 `<标签基名>-arm64`）；
+4. 把两个架构的产物合成一个 manifest list，推送多架构标签（`<标签基名>`）。
+
+标签基名有两类：默认分支产出 `latest`、`main` 与 `sha-<提交号>`，手动触发在其它分支时产出该分支名与 `sha-<提交号>`。
+
+`latest` 是 manifest list，同时包含 `linux/amd64` 与 `linux/arm64` 两个条目。Docker 拉取时按宿主架构自动挑选对应的那一份，x86_64 服务器与 Mac 用户拉同一个标签即可，不需要分别指定。Mac 上没有 macOS 版本的容器镜像：Docker 不提供 macOS 容器运行时，容器共享宿主内核，Mac 上的 Docker Desktop 跑的是一层 Linux 虚拟机。
+
+需要单独拉某个架构时用架构标签，例如排查 arm64 专属问题时：
+
+```bash
+docker pull crpi-5erijyxypah62cv9.cn-hangzhou.personal.cr.aliyuncs.com/whosly/hopers:latest-arm64
+```
+
+两个架构用各自的原生 runner 构建，不用 QEMU 模拟：本项目依赖 `ring` 与 `aws-lc-sys`，含汇编与 C 代码，模拟编译慢且容易在汇编环节出问题。GitHub 的 arm64 原生 runner 标签是 `ubuntu-24.04-arm`，该标签在公开仓库免费，私有仓库需要付费的 larger runner。
 
 页面资源在编译期通过 `include_str!` 内嵌进二进制，改 `web/` 下的页面也会重建镜像。
 
 本地开发、镜像构建、CI 三处使用同一个编译器，版本锁在仓库根目录的 `rust-toolchain.toml`。锁到具体日期而不是笼统的 `nightly`：nightly 按日期发布，同一个版本号会横跨整个月、不同日期的 commit 不同，rustfmt 的格式化规则也可能随版本变化，会让「本地通过、CI 失败」这类误报出现。升级时改 `rust-toolchain.toml` 的日期，并同步确认 Dockerfile 的基础镜像标签与工作流的 `toolchain` 输入。
 
-ACR 不识别 OCI attestation manifest，推送带 attestation 的镜像会被拒（`unknown manifest class`），所以构建步骤关掉了 provenance 与 sbom。
+ACR 不识别 OCI 1.1 的空描述符（`application/vnd.oci.empty.v1+json`），而 `provenance` 与 `sbom` 生成的 attestation manifest 会引用它，推送时会被拒（`unknown manifest class`），所以构建步骤关掉了这两项。关掉后每个架构产出的是干净的普通 image manifest，合成多架构清单时也不会混入 `unknown/unknown` 平台的附属条目。
+
+合成多架构清单用 `docker buildx imagetools create`，不用 `docker manifest create --amend`：后者会复用本机的清单缓存，缓存命中时合出来的条目指向上一轮的旧摘要，且在 Docker 29 的 containerd 镜像存储下会拒绝把 index 类型的成员放进清单。
 
 运行镜像与构建镜像必须同代发行版。构建基础镜像基于 Debian 13 (trixie)，运行镜像若停在 Debian 12 (bookworm)，镜像能构建成功但启动即报 `GLIBC_2.38 not found`。
 
@@ -361,7 +378,23 @@ curl -F "file=@image.jpg" -F "folder_id=1" http://localhost:3000/upload
 
 首次运行时会自动创建 `config.toml` 配置文件，包含所有配置项的详细说明。修改配置后重启服务即可生效（站点入口两个开关除外，保存即生效）。
 
-也可以通过环境变量覆盖配置，格式为 `HOPERS_` 前缀；嵌套项用双下划线分隔：
+配置有三个来源，同一个键在三处都有时取优先级最高的：
+
+| 优先级 | 来源 | 用途 |
+|---|---|---|
+| 最高 | 进程环境变量 | 容器编排注入、临时覆盖 |
+| 中 | `.env` 文件 | 存放凭据密钥等敏感值，不进版本库 |
+| 最低 | `config.toml` | 常规配置与默认值 |
+
+键名在环境变量与 `.env` 里通用，与 `config.toml` 的段落一一对应：前缀 `HOPERS_`，嵌套项用双下划线分隔，`[storage.s3]` 段下的项用两个双下划线。
+
+| `config.toml` | 环境变量 / `.env` 键名 |
+|---|---|
+| `[server]` `host` | `HOPERS_SERVER__HOST` |
+| `[server]` `port` | `HOPERS_SERVER__PORT` |
+| `[site]` `enable_admin` | `HOPERS_SITE__ENABLE_ADMIN` |
+| `[storage.s3]` `access_key_id` | `HOPERS_STORAGE__S3__ACCESS_KEY_ID` |
+| `[database]` `connection_string` | `HOPERS_DATABASE__CONNECTION_STRING` |
 
 ```bash
 export HOPERS_SERVER__PORT=8080
@@ -370,7 +403,24 @@ export HOPERS_STORAGE__S3__ACCESS_KEY_ID=...
 export HOPERS_STORAGE__S3__SECRET_ACCESS_KEY=...
 ```
 
-对象存储的密钥不写默认值，缺失即启动失败；真实值建议通过环境变量注入，不落进配置文件。
+服务是否对外暴露由 `server.host` 决定：`0.0.0.0` 可从其他机器访问，`127.0.0.1` 只允许本机。该值随环境变化，放在 `.env` 里切换，不必改入库的 `config.toml`：
+
+```dotenv
+# 对外提供服务
+HOPERS_SERVER__HOST=0.0.0.0
+```
+
+`.env` 文件在程序的工作目录下查找，键名与上面一致，因此同一份文件既能交给本进程读取，也能直接用于 `docker-compose` 的 `env_file` 或 `docker run --env-file`。复制 `.env.example` 为 `.env` 后填入真实值：
+
+```bash
+cp .env.example .env
+```
+
+`.env` 已被 `.gitignore` 排除，不会进版本库；`.env.example` 是模板，入库供他人复制。模板与真实文件保持同构：增删配置项先改模板再同步真实文件。`.env` 里留空的键视为未设置，仍取 `config.toml` 里的值。
+
+对象存储的密钥不写默认值，缺失即启动失败；真实值只放 `.env` 或环境变量，不落进配置文件。
+
+用 docker compose 部署时，`.env` 里的值会注入容器；compose 文件里的默认值形如 `${HOPERS_SERVER__PORT:-3000}`，`.env` 中有对应键时以 `.env` 为准。
 
 ## 站点入口开关
 

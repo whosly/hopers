@@ -1,10 +1,27 @@
 # CI 镜像构建与推送(GitHub Actions → 阿里云 ACR 个人版)
 #
-# 流程:push 到 main → 跑测试 → 构建 linux/amd64 镜像 → 冒烟验证 → 推送 ACR
+# 流程:push 到 main → 跑测试 → 构建 linux/amd64 与 linux/arm64 镜像
+#       → 各自冒烟验证 → 推送各自架构标签 → 合成 manifest list → 推送多架构标签
 #
-# 产物平台:仅 linux/amd64。远程部署目标是 x86_64 的 ECS,
-# runner 本身也是 amd64,原生构建无需 QEMU 模拟。
-# 不做多架构:aarch64 下 Rust 依赖(含 ring)的指令集基线与模拟编译成本都很高。
+# 产物平台:linux/amd64 与 linux/arm64。
+# Mac 用户不需要单独的 macOS 镜像:Docker 没有 macOS 容器运行时,
+# 容器共享宿主内核,Mac 上的 Docker Desktop 跑的是 Linux 虚拟机。
+# Mac 拉同一个 latest 标签时,Docker 按架构自动挑 linux/arm64 那份。
+#
+# 两个架构用各自的原生 runner 构建,不用 QEMU 模拟:
+# 本项目依赖 ring 与 aws-lc-sys,含汇编与 C 代码,
+# 模拟编译慢且容易在汇编环节出问题(arm64 原生构建实测约 4 分钟)。
+# GitHub 提供 arm64 原生 runner:ubuntu-24.04-arm。
+# 该 label 仅在公开仓库免费,私有仓库需要付费的 larger runner;
+# 本仓库是公开仓库,所以直接用标准 arm64 runner 即可。
+#
+# 标签分两层:
+#   架构标签:<base>-amd64 / <base>-arm64,每个架构构建成功后立刻推送,
+#            保留在仓库里,便于只拉某一个架构,也便于定位是哪个架构的产物有问题。
+#   多架构标签:<base>,指向一个 manifest list,内含两个架构条目。
+#            Docker 拉取时按宿主架构自动挑对应的那份,用户无需指定。
+#   base 有三个:main、latest、sha-<提交号>。
+#   latest 只在默认分支产出;main 与 sha-<提交号> 每次构建都产出。
 #
 # 使用前提(首次启用前完成):
 #   1. ACR 控制台(https://cr.console.aliyun.com)创建命名空间与镜像仓库(私有即可),
@@ -57,6 +74,43 @@ env:
   IMAGE_NAME: whosly/hopers
 
 jobs:
+  # 标签基名在这里算一次,构建 job 与合并 job 共用同一份结果:
+  # 两边各算一遍容易算出不同的标签集合,表现为「架构标签推了但合不上」。
+  # 单独放一个 job 是因为分支名含斜杠时要做成合法标签,
+  # 这个替换用表达式做不了,得在 shell 里算。
+  prepare:
+    name: 准备标签
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      bases: ${{ steps.bases.outputs.bases }}
+    steps:
+      - id: bases
+        env:
+          # 经 env 传入而非直接内插到 run 脚本里,避免表达式注入
+          REF: ${{ github.ref }}
+          REF_NAME: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+
+          # 分支名里的斜杠不能直接做标签,统一换成短横线
+          branch=$(echo "$REF_NAME" | tr '/' '-')
+
+          # 提交号标签始终产出,供回滚定位
+          bases="sha-${SHA}"
+          if [ "$REF" = "refs/heads/main" ]; then
+            # 默认分支额外产出 latest 与 main
+            bases="latest main ${bases}"
+          else
+            # 非默认分支(手动触发)只产出本分支标签:
+            # 此时若也产出 main,会把 main 分支的标签覆盖成别的分支的产物
+            bases="${branch} ${bases}"
+          fi
+
+          echo "标签基名: ${bases}"
+          echo "bases=${bases}" >> "$GITHUB_OUTPUT"
+
   # 先跑测试再构建:镜像推完就会被服务器拉取,
   # 没过测试的产物不该进仓库,更不该占用 latest 标签
   test:
@@ -94,10 +148,25 @@ jobs:
       - name: 单元测试
         run: cargo test --locked
 
-  build-push:
-    name: 构建并推送
-    needs: test
-    runs-on: ubuntu-latest
+  # 两个架构各建各的,构建成功后推到自己的架构标签。
+  # 用 matrix 而不是两个几乎一样的 job:两个 job 的差异只有 runner 与标签后缀,
+  # 拆开写要同步维护两份冒烟逻辑,改一处漏一处就会让两个架构行为不一致。
+  build:
+    name: 构建 ${{ matrix.arch }}
+    needs: [prepare, test]
+    strategy:
+      # 允许两个架构都跑完:一个架构失败时,另一个的结果仍有诊断价值
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            # amd64 原生 runner,与远程部署目标(x86_64 ECS)一致
+            runner: ubuntu-latest
+          - arch: arm64
+            # arm64 原生 runner:本项目依赖含汇编(QEMU 模拟编译慢且不稳)
+            # 公开仓库用标准 arm64 runner 免费,私有仓库需要付费的 larger runner
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     steps:
       - name: Checkout
@@ -105,17 +174,6 @@ jobs:
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
-
-      - name: Docker meta
-        id: meta
-        uses: docker/metadata-action@v6
-        with:
-          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
-          # latest 供服务器拉取;main 与 sha 标签供追溯与回滚
-          tags: |
-            type=raw,value=latest,enable={{is_default_branch}}
-            type=ref,event=branch
-            type=sha,format=long
 
       - name: Login to ACR
         uses: docker/login-action@v4
@@ -125,20 +183,20 @@ jobs:
           password: ${{ secrets.ACR_PASSWORD }}
 
       # 先构建到本地并冒烟验证,通过后再推,
-      # 避免把起不来的镜像写进仓库并占用 latest
+      # 避免把起不来的镜像写进仓库并占用架构标签
       - name: 构建镜像(装载到本地)
         uses: docker/build-push-action@v7
         with:
           context: .
-          platforms: linux/amd64
+          platforms: linux/${{ matrix.arch }}
           push: false
           load: true
           tags: hopers:ci-smoke
-          cache-from: type=gha,scope=buildx
-          cache-to: type=gha,scope=buildx,mode=max
-          # ACR 不识别 OCI attestation manifest,推送会被拒(unknown manifest class)。
-          # 实测:默认构建推送后是 OCI image index,内含 attestation-manifest 条目;
-          # 关掉后是单条 image manifest,ACR 可正常接收。
+          cache-from: type=gha,scope=buildx-${{ matrix.arch }}
+          cache-to: type=gha,scope=buildx-${{ matrix.arch }},mode=max
+          # ACR 不识别 OCI 1.1 的空描述符(application/vnd.oci.empty.v1+json),
+          # provenance 与 sbom 生成的 attestation manifest 引用了它,推送会被拒
+          # (unknown manifest class)。关掉后产物是干净的普通 image manifest。
           provenance: false
           sbom: false
 
@@ -176,13 +234,91 @@ jobs:
 
       # 推的就是刚验证过的那个镜像:重新打标签再推,
       # 不做第二次构建,避免推出与验证结果不一致的产物
-      - name: 推送镜像
+      - name: 推送架构标签
         env:
-          TAGS: ${{ steps.meta.outputs.tags }}
+          IMAGE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          # 经 env 传入而非直接内插到 run 脚本里,避免表达式注入
+          BASES: ${{ needs.prepare.outputs.bases }}
+          ARCH: ${{ matrix.arch }}
         run: |
           set -euo pipefail
-          for tag in $TAGS; do
+
+          for base in ${BASES}; do
+            tag="${IMAGE}:${base}-${ARCH}"
             echo "推送 ${tag}"
             docker tag hopers:ci-smoke "${tag}"
             docker push "${tag}"
+          done
+
+  # 把两个架构的产物合成一个 manifest list。
+  # 这样 latest 一个标签就同时覆盖 amd64 与 arm64:
+  # Docker 拉取时按宿主架构自动挑对应的那份,用户无需指定。
+  merge-manifest:
+    name: 合并 manifest list
+    needs: [prepare, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Login to ACR
+        uses: docker/login-action@v4
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ secrets.ACR_USERNAME }}
+          password: ${{ secrets.ACR_PASSWORD }}
+
+      # 用 buildx 的 imagetools 而不是 docker manifest 命令:
+      #   1. docker manifest create --amend 会复用本机的清单缓存,
+      #      缓存命中时合出来的条目指向上一轮的旧摘要(实测复现),
+      #      而 imagetools 每次都从仓库读源标签的当前摘要;
+      #   2. docker manifest 命令在 Docker 29 的 containerd 镜像存储下
+      #      拒绝把 index 类型的成员放进清单,而 imagetools 接受;
+      #   3. imagetools 合成完直接推送,不需要再单独 push 一次清单。
+      - name: 合成多架构标签
+        env:
+          IMAGE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          BASES: ${{ needs.prepare.outputs.bases }}
+        run: |
+          set -euo pipefail
+
+          for base in ${BASES}; do
+            echo "合并 ${IMAGE}:${base}"
+            docker buildx imagetools create \
+              --tag "${IMAGE}:${base}" \
+              "${IMAGE}:${base}-amd64" \
+              "${IMAGE}:${base}-arm64"
+          done
+
+      # 校验:清单里应恰好含 amd64 与 arm64 两个条目。
+      # 数量也要卡:多出条目说明混进了 attestation 之类的附属清单,
+      # ACR 会因此拒收整个索引。
+      - name: 校验 manifest list
+        env:
+          IMAGE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          BASES: ${{ needs.prepare.outputs.bases }}
+        run: |
+          set -euo pipefail
+
+          for base in ${BASES}; do
+            echo "--- 校验 ${IMAGE}:${base} ---"
+            # 用 imagetools inspect 的人类可读输出,只取 Platform 行:
+            # attestation 条目的平台标记是 unknown/unknown,
+            # 会被这一行统计出来,不会混过条目数检查
+            docker buildx imagetools inspect "${IMAGE}:${base}" \
+              | grep -E '^[[:space:]]+Platform:' \
+              | awk '{print $2}' \
+              | sort \
+              | tee /tmp/platforms.txt
+
+            count=$(wc -l < /tmp/platforms.txt)
+            if [ "${count}" != "2" ]; then
+              echo "条目数应为 2,实际 ${count}"
+              exit 1
+            fi
+
+            grep -qx 'linux/amd64' /tmp/platforms.txt
+            grep -qx 'linux/arm64' /tmp/platforms.txt
+            echo "OK: ${IMAGE}:${base}"
           done
