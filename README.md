@@ -254,7 +254,7 @@ docker run --pull always -d \
   crpi-5erijyxypah62cv9.cn-hangzhou.personal.cr.aliyuncs.com/whosly/hopers:latest
 ```
 
-容器以非 root 用户（uid 1000）运行，宿主机上的 `uploads`、`cache`、`data`、`logs` 目录需要对该用户可写，否则容器内落盘会失败。`deploy.sh` 会在 Linux 上以 root 运行时自动调整属主。配置通过 `HOPERS_` 前缀的环境变量注入，嵌套项用双下划线分隔（如 `HOPERS_STORAGE__LOCAL__UPLOAD_DIR=/app/uploads`）；单下划线只会形成顶层键，不会命中配置项。敏感值（对象存储密钥、数据库连接串）写在 `.env` 里，由 compose 注入容器。
+应用进程以非 root 用户（uid 1000）运行。宿主机的 `uploads`、`cache`、`data`、`logs` 目录若由 root 创建，属主是 `root:root`，容器内的非 root 进程写不进去，会报「创建数据库文件失败: Permission denied」。镜像的入口脚本会在启动时把挂载目录的属主改成 uid 1000，再降权运行应用，因此宿主机不需要为每个部署单独执行 `chown`，`docker pull` 后直接 `docker run` 即可。需要让应用以 root 运行时加 `-e HOPERS_RUN_AS_ROOT=1`。配置通过 `HOPERS_` 前缀的环境变量注入，嵌套项用双下划线分隔（如 `HOPERS_STORAGE__LOCAL__UPLOAD_DIR=/app/uploads`）；单下划线只会形成顶层键，不会命中配置项。敏感值（对象存储密钥、数据库连接串）写在 `.env` 里，由 compose 注入容器。
 
 ### 自动构建与推送
 
