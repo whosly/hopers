@@ -258,6 +258,8 @@ docker run --pull always -d \
 
 应用进程以非 root 用户（uid 1000）运行。宿主机的 `.hopers` 下各目录若由 root 创建，属主是 `root:root`，容器内的非 root 进程写不进去，会报「创建数据库文件失败: Permission denied」。镜像的入口脚本会在启动时把挂载目录的属主改成 uid 1000，再降权运行应用，因此宿主机不需要为每个部署单独执行 `chown`，`docker pull` 后直接 `docker run` 即可。需要让应用以 root 运行时加 `-e HOPERS_RUN_AS_ROOT=1`。配置通过 `HOPERS_` 前缀的环境变量注入，嵌套项用双下划线分隔（如 `HOPERS_STORAGE__LOCAL__UPLOAD_DIR=/app/.hopers/uploads`）；单下划线只会形成顶层键，不会命中配置项。敏感值（对象存储密钥、数据库连接串）写在 `.env` 里，由 compose 注入容器。
 
+若报「创建数据库文件失败: Permission denied」，先确认镜像版本：`docker inspect --format '{{.Id}}' <镜像>` 看是否为最新构建。属主修正依赖入口脚本从连接串推导数据目录，推导失败时 `/app/.hopers/data` 不会被修正，报错即为此症状。`scripts/verify-entrypoint.sh` 可在本地复现该场景（需 Linux volume，macOS 的 bind mount 不做 uid 校验）。
+
 宿主机 nginx 做反向代理时，配置模板在 `docker/nginx/hopers.conf`，拷到宿主机 nginx 配置目录后按实际域名与端口改。
 
 ### 自动构建与推送
