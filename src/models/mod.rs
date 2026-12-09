@@ -50,6 +50,14 @@ pub struct ImageQuery {
     pub end_time: Option<DateTime<Utc>>,
     /// 搜索关键词（文件名）
     pub search: Option<String>,
+    /// 文件夹过滤
+    ///
+    /// - `Some(id)`：只返回该文件夹下的图片
+    /// - `None` 且 `in_root` 为真：只返回未归入任何文件夹的图片
+    /// - `None` 且 `in_root` 为假：返回全部图片
+    pub folder_id: Option<i32>,
+    /// 是否只看根目录（未归入任何文件夹）的图片
+    pub in_root: Option<bool>,
 }
 
 /// 图片统计信息
@@ -395,4 +403,78 @@ pub struct Base64ImageResponse {
     pub size: usize,
     /// 原图信息
     pub original: ImageInfo,
+}
+
+// ==========================================================================
+// 文件夹
+// ==========================================================================
+
+/// 文件夹信息
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FolderInfo {
+    /// 文件夹 ID
+    pub id: i32,
+    /// 文件夹名称
+    pub name: String,
+    /// 父文件夹 ID，为空表示位于根目录
+    pub parent_id: Option<i32>,
+    /// 创建时间
+    pub created_at: DateTime<Utc>,
+    /// 直接包含的图片数量
+    pub image_count: i64,
+    /// 直接包含的子文件夹数量
+    pub child_count: i64,
+}
+
+/// 文件夹树节点
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FolderNode {
+    /// 文件夹 ID
+    pub id: i32,
+    /// 文件夹名称
+    pub name: String,
+    /// 父文件夹 ID，为空表示位于根目录
+    pub parent_id: Option<i32>,
+    /// 创建时间
+    pub created_at: DateTime<Utc>,
+    /// 直接包含的图片数量
+    pub image_count: i64,
+    /// 子文件夹
+    pub children: Vec<FolderNode>,
+}
+
+/// 创建文件夹请求
+#[derive(Debug, Deserialize)]
+pub struct CreateFolderRequest {
+    /// 文件夹名称
+    pub name: String,
+    /// 父文件夹 ID，为空表示创建在根目录下
+    pub parent_id: Option<i32>,
+}
+
+/// 重命名文件夹请求
+#[derive(Debug, Deserialize)]
+pub struct RenameFolderRequest {
+    /// 新的文件夹名称
+    pub name: String,
+}
+
+/// 移动图片到文件夹请求
+#[derive(Debug, Deserialize)]
+pub struct MoveImagesRequest {
+    /// 要移动的图片哈希列表
+    pub hashes: Vec<String>,
+    /// 目标文件夹 ID，为空表示移动到根目录
+    pub folder_id: Option<i32>,
+}
+
+/// 文件夹删除结果
+#[derive(Debug, Clone, Serialize)]
+pub struct FolderDeleteResult {
+    /// 已删除的文件夹数量
+    pub deleted_folders: u64,
+    /// 已解除关联的图片数量
+    pub unlinked_images: u64,
+    /// 删除耗时（毫秒）
+    pub duration_ms: u64,
 }

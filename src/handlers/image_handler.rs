@@ -10,7 +10,8 @@ use tracing::{error, info, warn};
 use crate::app_state::AppState;
 use crate::config::AppConfig;
 use crate::models::{Base64ImageResponse, ImageQuery, ImageTransformParams, UploadResponse};
-use crate::services::{CacheService, ImageService, ImageTransformService};
+use crate::repositories::{FolderRepository, FolderRepositoryTrait};
+use crate::services::{CacheService, FolderService, ImageService, ImageTransformService};
 use crate::utils::{AppError, sanitize_log_text};
 
 /// 安全地插入响应头
@@ -39,11 +40,17 @@ fn insert_header(headers: &mut HeaderMap, name: &str, value: &str) {
 }
 
 /// 图片上传接口
+///
+/// 可选的 `folder_id` 表单字段指定图片归属的文件夹，
+/// 缺省时图片位于根目录（未归入任何文件夹）。
 pub async fn upload_image(
     State(app_state): State<AppState>,
     mut multipart: Multipart,
 ) -> Result<impl IntoResponse, AppError> {
     info!("收到图片上传请求");
+
+    let mut file_data: Option<Vec<u8>> = None;
+    let mut folder_id: Option<i32> = None;
 
     while let Some(field) = multipart.next_field().await.map_err(|e| {
         error!("解析multipart数据失败: {}", e);
@@ -51,7 +58,6 @@ pub async fn upload_image(
     })? {
         let name = field.name().unwrap_or("").to_string();
 
-        // 只处理名为 "file" 的字段
         if name == "file" {
             // 读取文件数据
             let data = field.bytes().await.map_err(|e| {
@@ -64,25 +70,44 @@ pub async fn upload_image(
                 return Err(AppError::InvalidFile);
             }
 
-            info!("开始保存图片: {}字节", data.len());
-
-            // 保存图片（后端会自动检测真实文件类型）
-            let image_info = ImageService::save_image(app_state.db_pool(), &data).await?;
-
-            info!("图片保存成功: {}", image_info.stored_name());
-
-            let response = UploadResponse {
-                success: true,
-                message: "图片上传成功".to_string(),
-                data: Some(image_info),
-            };
-
-            return Ok((StatusCode::OK, Json(response)));
+            file_data = Some(data.to_vec());
+        } else if name == "folder_id" {
+            // 文件夹 ID 可能出现在文件字段之前或之后，需要先收集
+            let value = field.text().await.unwrap_or_default();
+            folder_id = value.trim().parse::<i32>().ok();
         }
     }
 
-    error!("未找到有效的文件字段");
-    Err(AppError::BadRequest("请选择要上传的图片文件".to_string()))
+    let Some(data) = file_data else {
+        error!("未找到有效的文件字段");
+        return Err(AppError::BadRequest("请选择要上传的图片文件".to_string()));
+    };
+
+    info!("开始保存图片: {}字节", data.len());
+
+    // 保存图片（后端会自动检测真实文件类型）
+    let image_info = ImageService::save_image(app_state.db_pool(), &data).await?;
+
+    // 若指定了文件夹，建立归属关联
+    if let Some(fid) = folder_id {
+        match FolderService::add_image_to_folder(app_state.db_pool(), &image_info.hash, fid).await {
+            Ok(_) => info!("图片已归入文件夹 {}", fid),
+            Err(e) => {
+                // 归属失败不影响图片本身的存储，仅记录告警
+                warn!("图片归入文件夹失败: {}", e);
+            }
+        }
+    }
+
+    info!("图片保存成功: {}", image_info.stored_name());
+
+    let response = UploadResponse {
+        success: true,
+        message: "图片上传成功".to_string(),
+        data: Some(image_info),
+    };
+
+    Ok((StatusCode::OK, Json(response)))
 }
 
 /// 获取图片接口（通过哈希值，支持格式转换）
@@ -420,6 +445,15 @@ pub async fn delete_image(
     info!("收到删除图片请求: {}", sanitize_log_text(&identifier));
 
     ImageService::delete_image(app_state.db_pool(), &identifier).await?;
+
+    // 清理文件夹归属，避免留下指向已删除图片的悬空关联
+    {
+        let connection = app_state.db_pool().get_connection();
+        let folder_repo = FolderRepository::new(connection);
+        if let Err(e) = folder_repo.unlink_image(&identifier, None).await {
+            warn!("清理图片文件夹关联失败: {}", e);
+        }
+    }
 
     let config = AppConfig::get();
     let mut cache_count = 0;

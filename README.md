@@ -226,10 +226,18 @@ http://localhost:3000/images/a1b2c3d4...@w800_h600_jpeg_q90
 export HOPERS_SERVER_PORT=8080
 ```
 
-## 管理面板
+## 页面入口
 
-- **API文档**: http://localhost:3000/
-- **缓存管理**: http://localhost:3000/cache/management
+| 路径 | 说明 |
+|------|------|
+| `/` | 产品白皮书首页（对外宣传页） |
+| `/docs` | API 文档 |
+| `/admin` | 控制台总览 |
+| `/admin/images` | 图片管理 |
+| `/admin/cache` | 缓存管理 |
+| `/admin/settings` | 系统设置 |
+
+> 页面原型源码位于项目根目录 `prototypes/`，编译时通过 `include_str!` 内嵌进二进制。
 
 ## 支持格式
 

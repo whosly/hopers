@@ -1,0 +1,1523 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>图片管理 · HOPERS 控制台</title>
+<link rel="stylesheet" href="/assets/theme.css?v={{ASSET_VERSION}}">
+<link rel="stylesheet" href="/assets/admin.css?v={{ASSET_VERSION}}">
+</head>
+<body>
+<div class="admin-shell nav-collapsed" id="shell">
+
+  <!-- ============ 侧边栏（图标栏） ============ -->
+  <aside class="admin-sidebar">
+    <a href="/" class="admin-brand" title="HOPERS">
+      <span class="brand-mark">H</span>
+      <span class="brand-text">
+        <span class="name">HOPERS</span>
+        <span class="env">控制台 v0.4.0</span>
+      </span>
+    </a>
+
+    <nav class="admin-nav">
+      <div class="nav-group">
+        <a href="/admin" class="nav-item" data-label="总览"><span class="ico">◈</span><span class="label">总览</span></a>
+        <a href="/admin/images" class="nav-item active" data-label="图片管理"><span class="ico">▤</span><span class="label">图片管理</span><span class="tail" id="nav-img-count">—</span></a>
+      </div>
+      <div class="nav-group">
+        <a href="/admin/cache" class="nav-item" data-label="缓存管理"><span class="ico">◔</span><span class="label">缓存管理</span><span class="tail" id="nav-cache-count">—</span></a>
+        <a href="/admin/settings" class="nav-item" data-label="系统设置"><span class="ico">⚙</span><span class="label">系统设置</span></a>
+      </div>
+      <div class="nav-group">
+        <a href="/docs" class="nav-item" data-label="API 文档"><span class="ico">◇</span><span class="label">API 文档</span></a>
+        <a href="/" class="nav-item" data-label="产品首页"><span class="ico">◐</span><span class="label">产品首页</span></a>
+      </div>
+    </nav>
+
+    <div class="sidebar-foot">
+      <div class="row"><span>服务状态</span><b id="side-health">检测中…</b></div>
+      <div class="row"><span>监听地址</span><b id="side-addr">—</b></div>
+    </div>
+  </aside>
+
+  <!-- ============ 主区 ============ -->
+  <div class="admin-main">
+    <header class="admin-topbar">
+      <button class="nav-toggle" id="nav-toggle" title="展开/收起导航">☰</button>
+      <div class="crumbs">
+        <span>控制台</span><span class="sep">/</span><span class="cur">图片管理</span>
+      </div>
+      <span class="health-pill"><span class="led"></span><span>检测中…</span></span>
+    </header>
+
+    <!-- ===== 双栏：文件夹树 + 内容区 ===== -->
+    <div class="fm-layout">
+
+      <!-- ---------- 文件夹树 ---------- -->
+      <aside class="tree-pane">
+        <div class="tree-head">
+          <span class="title">文件夹</span>
+          <div class="acts">
+            <button class="tree-icon-btn" id="btn-tree-new" title="新建文件夹">＋</button>
+            <button class="tree-icon-btn" id="btn-tree-expand" title="全部展开/收起">⇕</button>
+          </div>
+        </div>
+        <div class="tree-body" id="tree-body">
+          <div class="empty-state"><span class="spinner"></span></div>
+        </div>
+      </aside>
+
+      <!-- ---------- 内容区 ---------- -->
+      <main class="fm-content">
+
+        <div class="fm-content-head">
+          <nav class="breadcrumb" id="breadcrumb"></nav>
+          <div class="acts">
+            <button class="btn btn-secondary btn-sm" id="btn-new-folder">🗂 新建文件夹</button>
+            <button class="btn btn-primary btn-sm" id="btn-upload">⬆ 上传图片</button>
+          </div>
+        </div>
+
+        <!-- 紧凑工具栏：搜索 + 筛选弹窗 + 排序 + 视图 -->
+        <div class="compact-bar">
+          <div class="compact-search">
+            <span class="ico">⌕</span>
+            <input class="input" id="f-search" type="search" placeholder="搜索哈希…">
+          </div>
+
+          <div class="filter-wrap">
+            <button class="btn btn-secondary btn-sm" id="btn-filter">
+              ⚙ 筛选<span class="filter-dot" id="filter-dot" style="display:none"></span>
+            </button>
+            <div class="filter-panel" id="filter-panel">
+              <div class="field">
+                <label for="f-mime">格式</label>
+                <select class="select" id="f-mime">
+                  <option value="">全部格式</option>
+                  <option value="image/jpeg">JPEG</option>
+                  <option value="image/png">PNG</option>
+                  <option value="image/gif">GIF</option>
+                  <option value="image/webp">WebP</option>
+                  <option value="image/avif">AVIF</option>
+                  <option value="image/x-icon">ICO</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="f-minsize">最小体积 (MB)</label>
+                <input class="input" id="f-minsize" type="number" min="0" step="1" placeholder="0">
+              </div>
+              <div class="field">
+                <label for="f-maxsize">最大体积 (MB)</label>
+                <input class="input" id="f-maxsize" type="number" min="0" step="1" placeholder="不限">
+              </div>
+              <div class="field">
+                <label for="f-order">排序</label>
+                <select class="select" id="f-order">
+                  <option value="created_at">按时间</option>
+                  <option value="size">按体积</option>
+                  <option value="access_count">按访问次数</option>
+                  <option value="hash">按哈希</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="f-dir">顺序</label>
+                <select class="select" id="f-dir">
+                  <option value="desc">降序</option>
+                  <option value="asc">升序</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="f-limit">每页</label>
+                <select class="select" id="f-limit">
+                  <option value="24">24</option>
+                  <option value="48">48</option>
+                  <option value="96">96</option>
+                  <option value="192">192</option>
+                </select>
+              </div>
+              <div class="panel-foot">
+                <button class="btn btn-secondary btn-sm" id="btn-filter-reset">重置</button>
+                <button class="btn btn-primary btn-sm" id="btn-filter-apply">应用</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="seg">
+            <button id="view-grid" class="active">▦</button>
+            <button id="view-list">☰</button>
+          </div>
+
+          <span class="spacer"></span>
+          <span class="count" id="result-count">—</span>
+        </div>
+
+        <!-- 文件夹行：固定在内容区第一行 -->
+        <div class="folder-strip" id="folder-strip"></div>
+
+        <!-- 批量操作条 -->
+        <div class="bulk-bar" id="bulk-bar" style="display:none;margin-bottom:var(--space-4)">
+          <span>已选中 <span class="count" id="bulk-count">0</span> 张图片</span>
+          <div class="acts">
+            <button class="btn btn-ghost btn-sm" id="btn-bulk-move">移动到…</button>
+            <button class="btn btn-ghost btn-sm" id="btn-bulk-copy">复制链接</button>
+            <button class="btn btn-danger btn-sm" id="btn-bulk-delete">删除</button>
+            <button class="btn btn-ghost btn-sm" id="btn-bulk-clear">取消</button>
+          </div>
+        </div>
+
+        <!-- 图片区 -->
+        <div id="result-area">
+          <div class="empty-state"><span class="spinner"></span></div>
+        </div>
+
+        <!-- 分页 -->
+        <div class="pager" id="pager" style="display:none">
+          <span id="pager-info">—</span>
+          <div class="pages" id="pager-pages"></div>
+        </div>
+      </main>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 详情抽屉 ============ -->
+<div class="overlay" id="drawer-overlay"></div>
+<aside class="drawer" id="detail-drawer">
+  <div class="drawer-head">
+    <h3>图片详情</h3>
+    <button class="close" id="drawer-close">✕</button>
+  </div>
+  <div class="drawer-body" id="drawer-body">
+    <div class="empty-state"><span class="spinner"></span></div>
+  </div>
+  <div class="drawer-foot">
+    <button class="btn btn-secondary btn-sm" id="btn-detail-copy">复制链接</button>
+    <button class="btn btn-danger btn-sm" id="btn-detail-delete">删除</button>
+  </div>
+</aside>
+
+<!-- ============ 通用弹窗（新建/重命名/移动/删除确认） ============ -->
+<div class="overlay" id="modal-overlay"></div>
+<div class="modal" id="app-modal">
+  <div class="modal-body">
+    <div class="ico" id="modal-ico">🗂</div>
+    <h3 id="modal-title">新建文件夹</h3>
+    <p id="modal-text"></p>
+    <div class="field" id="modal-input-wrap" style="margin-top:var(--space-4);text-align:left">
+      <input class="input" id="modal-input" placeholder="文件夹名称" maxlength="64">
+    </div>
+    <div id="modal-select-wrap" style="margin-top:var(--space-4);text-align:left;display:none">
+      <div class="field">
+        <label for="modal-select">目标位置</label>
+        <select class="select" id="modal-select"></select>
+      </div>
+    </div>
+  </div>
+  <div class="modal-foot">
+    <button class="btn btn-secondary btn-sm" id="btn-modal-cancel">取消</button>
+    <button class="btn btn-primary btn-sm" id="btn-modal-ok">确定</button>
+  </div>
+</div>
+
+<!-- ============ 上传抽屉 ============ -->
+<div class="overlay" id="upload-overlay"></div>
+<aside class="drawer" id="upload-drawer">
+  <div class="drawer-head">
+    <h3>上传图片</h3>
+    <button class="close" id="btn-upload-close">✕</button>
+  </div>
+  <div class="drawer-body">
+    <div class="dropzone" id="dropzone">
+      <div class="ico">⬆</div>
+      <div class="title">拖拽图片到此处，或点击选择文件</div>
+      <div class="hint" id="upload-hint">内容寻址存储：相同文件自动去重</div>
+      <input type="file" id="file-input" accept="image/*" multiple hidden>
+    </div>
+    <div id="upload-result" style="margin-top:16px"></div>
+  </div>
+  <div class="drawer-foot">
+    <button class="btn btn-primary btn-sm btn-block" id="btn-upload-start">选择文件上传</button>
+  </div>
+</aside>
+
+<script src="/assets/admin.js?v={{ASSET_VERSION}}"></script>
+<script>
+/* ==========================================================================
+   图片管理 —— 文件管理器布局
+   ========================================================================== */
+
+const state = {
+    tree: [],
+    flat: [],            // 扁平化的文件夹列表
+    rootCount: null,     // 根目录未归档图片数
+    current: null,       // 当前文件夹 id，null 表示根目录
+    path: [],            // 当前路径栈
+    items: [],
+    total: 0,
+    page: 0,
+    view: "grid",
+    selected: new Set(),
+    currentImage: null,
+    collapsed: new Set(),
+    rootCollapsed: false,  // 根目录节点是否收起
+};
+
+/* --------------------------------------------------------------------------
+   工具
+   -------------------------------------------------------------------------- */
+
+const $ = (id) => document.getElementById(id);
+
+function setText(id, text) {
+    const el = $(id);
+    if (el) el.textContent = text;
+}
+
+/** 扁平化文件夹树，便于按 id 查找与构造路径 */
+function flatten(nodes, path = []) {
+    const out = [];
+    nodes.forEach((n) => {
+        const p = [...path, n];
+        out.push({ ...n, path: p });
+        if (n.children && n.children.length) {
+            out.push(...flatten(n.children, p));
+        }
+    });
+    return out;
+}
+
+/** 按 id 找节点 */
+function findNode(id, list = state.flat) {
+    return list.find((n) => n.id === id);
+}
+
+/** 构造目标下拉选项 */
+function fillFolderOptions(select, selectedId = null) {
+    select.textContent = "";
+    const rootOpt = document.createElement("option");
+    rootOpt.value = "";
+    rootOpt.textContent = "根目录（未归档）";
+    select.appendChild(rootOpt);
+
+    state.flat.forEach((n) => {
+        const opt = document.createElement("option");
+        opt.value = String(n.id);
+        opt.textContent = `${"　".repeat(n.path.length - 1)}${n.name}`;
+        select.appendChild(opt);
+    });
+
+    if (selectedId !== null) select.value = String(selectedId);
+}
+
+/* --------------------------------------------------------------------------
+   文件夹树
+   -------------------------------------------------------------------------- */
+
+function renderTree() {
+    const host = $("tree-body");
+    host.textContent = "";
+
+    // 根目录是整棵树的根节点，一级目录全部嵌在它下面
+    const rootNode = document.createElement("div");
+    rootNode.className = "tree-node tree-root";
+
+    const rootRow = document.createElement("div");
+    rootRow.className = "tree-row root" + (state.current === null ? " active" : "");
+
+    const rootCaret = document.createElement("span");
+    rootCaret.className = "tree-caret" + (state.rootCollapsed ? "" : " open");
+    rootCaret.textContent = "▶";
+    rootCaret.title = "展开 / 收起根目录";
+    rootCaret.addEventListener("click", (e) => {
+        e.stopPropagation();
+        state.rootCollapsed = !state.rootCollapsed;
+        renderTree();
+    });
+
+    const rootIcon = document.createElement("span");
+    rootIcon.className = "tree-folder";
+    rootIcon.textContent = "🗂";
+
+    const rootName = document.createElement("span");
+    rootName.className = "tree-name";
+    rootName.textContent = "根目录";
+
+    const rootCount = document.createElement("span");
+    rootCount.className = "tree-count";
+    rootCount.id = "root-count";
+    rootCount.textContent = state.rootCount ?? "";
+
+    const rootActions = document.createElement("span");
+    rootActions.className = "tree-actions";
+    rootActions.appendChild(
+        treeAct("＋", "在根目录下新建文件夹", (e) => {
+            e.stopPropagation();
+            promptCreateFolder(null);
+        })
+    );
+
+    rootRow.append(rootCaret, rootIcon, rootName, rootCount, rootActions);
+    rootRow.addEventListener("click", () => navigate(null));
+
+    // 图片拖到根目录 = 回到未归档区
+    rootRow.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        rootRow.classList.add("drop-target");
+    });
+    rootRow.addEventListener("dragleave", () => rootRow.classList.remove("drop-target"));
+    rootRow.addEventListener("drop", (e) => {
+        e.preventDefault();
+        rootRow.classList.remove("drop-target");
+        const hash = e.dataTransfer.getData("text/plain");
+        if (hash) moveImages([hash], null);
+    });
+
+    rootNode.appendChild(rootRow);
+
+    const rootChildren = document.createElement("div");
+    rootChildren.className =
+        "tree-children root-children" + (state.rootCollapsed ? " collapsed" : "");
+    state.tree.forEach((node) => rootChildren.appendChild(renderNode(node, 0)));
+    rootNode.appendChild(rootChildren);
+
+    host.appendChild(rootNode);
+}
+
+function renderNode(node, depth) {
+    const wrap = document.createElement("div");
+    wrap.className = "tree-node";
+
+    const hasChildren = node.children && node.children.length > 0;
+    const isCollapsed = state.collapsed.has(node.id);
+
+    const row = document.createElement("div");
+    row.className = "tree-row" + (state.current === node.id ? " active" : "");
+    row.dataset.folderId = String(node.id);
+
+    const caret = document.createElement("span");
+    caret.className = "tree-caret" + (hasChildren ? (isCollapsed ? "" : " open") : " leaf");
+    caret.textContent = "▶";
+    if (hasChildren) {
+        caret.addEventListener("click", (e) => {
+            e.stopPropagation();
+            if (state.collapsed.has(node.id)) state.collapsed.delete(node.id);
+            else state.collapsed.add(node.id);
+            renderTree();
+        });
+    }
+
+    const icon = document.createElement("span");
+    icon.className = "tree-folder";
+    icon.textContent = "📁";
+
+    const name = document.createElement("span");
+    name.className = "tree-name";
+    name.textContent = node.name;
+    name.title = node.name;
+
+    const count = document.createElement("span");
+    count.className = "tree-count";
+    count.textContent =
+        node.image_count + (node.children.length ? ` / ${node.children.length}` : "");
+
+    const actions = document.createElement("span");
+    actions.className = "tree-actions";
+    actions.append(
+        treeAct("＋", "新建子文件夹", (e) => {
+            e.stopPropagation();
+            promptCreateFolder(node.id);
+        }),
+        treeAct("✎", "重命名", (e) => {
+            e.stopPropagation();
+            promptRenameFolder(node);
+        }),
+        treeAct("🗑", "删除", (e) => {
+            e.stopPropagation();
+            promptDeleteFolder(node);
+        }, true)
+    );
+
+    row.append(caret, icon, name, count, actions);
+    row.addEventListener("click", () => navigate(node.id));
+
+    // 拖入图片到该文件夹
+    row.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        row.classList.add("drop-target");
+    });
+    row.addEventListener("dragleave", () => row.classList.remove("drop-target"));
+    row.addEventListener("drop", (e) => {
+        e.preventDefault();
+        row.classList.remove("drop-target");
+        const hash = e.dataTransfer.getData("text/plain");
+        if (hash) moveImages([hash], node.id);
+    });
+
+    wrap.appendChild(row);
+
+    if (hasChildren) {
+        const children = document.createElement("div");
+        children.className = "tree-children" + (isCollapsed ? " collapsed" : "");
+        node.children.forEach((c) => children.appendChild(renderNode(c, depth + 1)));
+        wrap.appendChild(children);
+    }
+
+    return wrap;
+}
+
+function treeAct(text, title, onClick, danger = false) {
+    const b = document.createElement("button");
+    b.className = "tree-act" + (danger ? " danger" : "");
+    b.textContent = text;
+    b.title = title;
+    b.addEventListener("click", onClick);
+    return b;
+}
+
+/* --------------------------------------------------------------------------
+   面包屑
+   -------------------------------------------------------------------------- */
+
+function renderBreadcrumb() {
+    const host = $("breadcrumb");
+    host.textContent = "";
+
+    const rootCrumb = document.createElement("span");
+    rootCrumb.className = "crumb" + (state.current === null ? " current" : "");
+    rootCrumb.textContent = "根目录";
+    rootCrumb.addEventListener("click", () => navigate(null));
+    host.appendChild(rootCrumb);
+
+    state.path.forEach((node, i) => {
+        const sep = document.createElement("span");
+        sep.className = "sep";
+        sep.textContent = "›";
+        host.appendChild(sep);
+
+        const c = document.createElement("span");
+        c.className = "crumb" + (i === state.path.length - 1 ? " current" : "");
+        c.textContent = node.name;
+        c.addEventListener("click", () => navigate(node.id));
+        host.appendChild(c);
+    });
+}
+
+/* --------------------------------------------------------------------------
+   文件夹卡片行
+   -------------------------------------------------------------------------- */
+
+function renderFolderStrip() {
+    const host = $("folder-strip");
+    host.textContent = "";
+
+    const node = state.current === null ? null : findNode(state.current);
+    const children =
+        node && node.children ? node.children : state.current === null ? state.tree : [];
+
+    if (!children.length) {
+        host.style.display = "none";
+        return;
+    }
+    host.style.display = "grid";
+
+    children.forEach((child) => {
+        const card = document.createElement("div");
+        card.className = "folder-card";
+
+        const icon = document.createElement("span");
+        icon.className = "fc-icon";
+        icon.textContent = "📁";
+
+        const text = document.createElement("div");
+        text.className = "fc-text";
+
+        const name = document.createElement("div");
+        name.className = "fc-name";
+        name.textContent = child.name;
+        name.title = child.name;
+
+        const sub = document.createElement("div");
+        sub.className = "fc-sub";
+        const parts = [];
+        if (child.image_count) parts.push(`${child.image_count} 张图片`);
+        if (child.children.length) parts.push(`${child.children.length} 个子目录`);
+        sub.textContent = parts.join(" · ") || "空目录";
+
+        text.append(name, sub);
+
+        const more = document.createElement("span");
+        more.className = "fc-more";
+        const menu = document.createElement("button");
+        menu.className = "icon-btn";
+        menu.textContent = "⋯";
+        menu.title = "重命名";
+        menu.addEventListener("click", (e) => {
+            e.stopPropagation();
+            promptRenameFolder(child);
+        });
+        more.appendChild(menu);
+
+        card.append(icon, text, more);
+        card.addEventListener("click", () => navigate(child.id));
+
+        // 支持把图片拖到文件夹卡片上
+        card.addEventListener("dragover", (e) => {
+            e.preventDefault();
+            card.style.borderColor = "var(--brand-cyan)";
+        });
+        card.addEventListener("dragleave", () => {
+            card.style.borderColor = "";
+        });
+        card.addEventListener("drop", (e) => {
+            e.preventDefault();
+            card.style.borderColor = "";
+            const hash = e.dataTransfer.getData("text/plain");
+            if (hash) moveImages([hash], child.id);
+        });
+
+        host.appendChild(card);
+    });
+}
+
+/* --------------------------------------------------------------------------
+   导航
+   -------------------------------------------------------------------------- */
+
+function navigate(folderId) {
+    state.current = folderId;
+    state.page = 0;
+    state.selected.clear();
+
+    if (folderId === null) {
+        state.path = [];
+    } else {
+        const node = findNode(folderId);
+        state.path = node ? node.path : [];
+    }
+
+    renderTree();
+    renderBreadcrumb();
+    renderFolderStrip();
+    load();
+}
+
+/* --------------------------------------------------------------------------
+   数据加载
+   -------------------------------------------------------------------------- */
+
+function buildQuery() {
+    const limit = parseInt($("f-limit").value, 10);
+    const params = new URLSearchParams();
+    params.set("limit", limit);
+    params.set("offset", state.page * limit);
+    params.set("order_by", $("f-order").value);
+    params.set("order_dir", $("f-dir").value);
+
+    const search = $("f-search").value.trim();
+    if (search) params.set("search", search);
+
+    const mime = $("f-mime").value;
+    if (mime) params.set("mime_type", mime);
+
+    const min = parseFloat($("f-minsize").value);
+    if (Number.isFinite(min)) params.set("min_size", min * 1024 * 1024);
+
+    const max = parseFloat($("f-maxsize").value);
+    if (Number.isFinite(max)) params.set("max_size", max * 1024 * 1024);
+
+    // 文件夹过滤：根目录看未归档图片，文件夹看其直属图片
+    if (state.current === null) params.set("in_root", "true");
+    else params.set("folder_id", state.current);
+
+    return params;
+}
+
+async function load() {
+    const area = $("result-area");
+    area.textContent = "";
+    const spinner = document.createElement("div");
+    spinner.className = "empty-state";
+    spinner.innerHTML = '<span class="spinner"></span>';
+    area.appendChild(spinner);
+
+    try {
+        const data = await API.get(`/api/images/query?${buildQuery().toString()}`);
+        state.items = data.items || [];
+        state.total = data.total || 0;
+        render();
+    } catch (e) {
+        area.textContent = "";
+        const box = document.createElement("div");
+        box.className = "empty-state";
+        box.innerHTML = '<div class="icon">⚠</div><div class="title">加载失败</div>';
+        area.appendChild(box);
+        toast("加载失败：" + e.message, "error");
+    }
+}
+
+async function loadTree() {
+    try {
+        const tree = await API.get("/api/folders");
+        state.tree = tree || [];
+        state.flat = flatten(state.tree);
+
+        // 根目录未归档图片数
+        try {
+            const root = await API.get("/api/images/query?in_root=true&limit=1");
+            state.rootCount = root.total;
+        } catch {
+            state.rootCount = "";
+        }
+    } catch (e) {
+        state.tree = [];
+        state.flat = [];
+        state.rootCount = "";
+        toast("文件夹加载失败：" + e.message, "error");
+    }
+}
+
+/* --------------------------------------------------------------------------
+   渲染
+   -------------------------------------------------------------------------- */
+
+function render() {
+    renderList();
+    renderPager();
+    renderBulk();
+    setText("result-count", `共 ${fmt.num(state.total)} 张`);
+}
+
+function renderList() {
+    const area = $("result-area");
+    area.textContent = "";
+
+    if (!state.items.length) {
+        const box = document.createElement("div");
+        box.className = "empty-state";
+        box.innerHTML =
+            '<div class="icon">▤</div><div class="title">这里还没有图片</div><div>上传图片，或调整筛选条件</div>';
+        area.appendChild(box);
+        return;
+    }
+
+    if (state.view === "grid") renderGrid();
+    else renderTable();
+}
+
+function renderGrid() {
+    const grid = document.createElement("div");
+    grid.className = "image-grid";
+
+    state.items.forEach((img) => {
+        const card = document.createElement("div");
+        card.className = "image-card" + (state.selected.has(img.hash) ? " selected" : "");
+        card.draggable = true;
+
+        const thumb = document.createElement("div");
+        thumb.className = "thumb";
+
+        const im = document.createElement("img");
+        im.loading = "lazy";
+        im.alt = img.hash;
+        im.src = `/images/${img.hash}`;
+        im.onerror = () => {
+            im.remove();
+            const ph = document.createElement("span");
+            ph.className = "ph";
+            ph.textContent = "🖼";
+            thumb.prepend(ph);
+        };
+        thumb.appendChild(im);
+
+        const fmtBadge = document.createElement("span");
+        fmtBadge.className = "fmt";
+        fmtBadge.textContent = fmt.mime(img.mime_type);
+        thumb.appendChild(fmtBadge);
+
+        const pick = document.createElement("span");
+        pick.className = "pick";
+        pick.textContent = "✓";
+        thumb.appendChild(pick);
+
+        const meta = document.createElement("div");
+        meta.className = "meta";
+
+        const name = document.createElement("div");
+        name.className = "name";
+        name.textContent = fmt.hash(img.hash, 16);
+
+        const sub = document.createElement("div");
+        sub.className = "sub";
+        const left = document.createElement("span");
+        left.textContent = fmt.bytes(img.size);
+        const right = document.createElement("span");
+        right.textContent = fmt.ago(img.created_at);
+        sub.append(left, right);
+
+        meta.append(name, sub);
+        card.append(thumb, meta);
+
+        card.addEventListener("click", (e) => {
+            if (e.target.closest(".pick")) return;
+            openDetail(img.hash);
+        });
+        pick.addEventListener("click", (e) => {
+            e.stopPropagation();
+            toggleSelect(img.hash);
+        });
+
+        // 拖拽移动到文件夹
+        card.addEventListener("dragstart", (e) => {
+            e.dataTransfer.setData("text/plain", img.hash);
+            e.dataTransfer.effectAllowed = "move";
+            card.classList.add("dragging");
+        });
+        card.addEventListener("dragend", () => card.classList.remove("dragging"));
+
+        grid.appendChild(card);
+    });
+
+    $("result-area").appendChild(grid);
+}
+
+function renderTable() {
+    const wrap = document.createElement("div");
+    wrap.className = "table-wrap";
+
+    const table = document.createElement("table");
+    table.className = "data-table";
+
+    const thead = document.createElement("thead");
+    const hr = document.createElement("tr");
+    ["预览", "哈希", "格式", "体积", "访问", "上传时间", "操作"].forEach((h) => {
+        const th = document.createElement("th");
+        th.textContent = h;
+        hr.appendChild(th);
+    });
+    thead.appendChild(hr);
+    table.appendChild(thead);
+
+    const tbody = document.createElement("tbody");
+    state.items.forEach((img) => {
+        const tr = document.createElement("tr");
+
+        const tdPreview = document.createElement("td");
+        const im = document.createElement("img");
+        im.className = "thumb-xs";
+        im.loading = "lazy";
+        im.alt = img.hash;
+        im.src = `/images/${img.hash}`;
+        im.onerror = () => {
+            im.replaceWith(
+                Object.assign(document.createElement("span"), {
+                    className: "thumb-xs",
+                    textContent: "🖼",
+                })
+            );
+        };
+        tdPreview.appendChild(im);
+
+        const tdHash = document.createElement("td");
+        const code = document.createElement("code");
+        code.className = "mono";
+        code.style.fontSize = "12px";
+        code.textContent = fmt.hash(img.hash, 14);
+        tdHash.appendChild(code);
+
+        const tdMime = document.createElement("td");
+        const badge = document.createElement("span");
+        badge.className = "badge badge-neutral";
+        badge.textContent = fmt.mime(img.mime_type);
+        tdMime.appendChild(badge);
+
+        const tdSize = document.createElement("td");
+        tdSize.textContent = fmt.bytes(img.size);
+
+        const tdAccess = document.createElement("td");
+        tdAccess.textContent = fmt.num(img.access_count);
+
+        const tdTime = document.createElement("td");
+        tdTime.style.color = "var(--text-muted)";
+        tdTime.style.fontSize = "13px";
+        tdTime.textContent = fmt.time(img.created_at);
+
+        const tdAct = document.createElement("td");
+        const acts = document.createElement("div");
+        acts.className = "cell-actions";
+        acts.append(
+            iconBtn("⧉", "复制链接", () => copyText(`${location.origin}/images/${img.hash}`)),
+            iconBtn("📁", "移动到", () => promptMoveImages([img.hash])),
+            iconBtn("ℹ", "详情", () => openDetail(img.hash)),
+            iconBtn("🗑", "删除", () => confirmDelete([img.hash]), true)
+        );
+        tdAct.appendChild(acts);
+
+        tr.append(tdPreview, tdHash, tdMime, tdSize, tdAccess, tdTime, tdAct);
+        tbody.appendChild(tr);
+    });
+
+    table.appendChild(tbody);
+    wrap.appendChild(table);
+    $("result-area").appendChild(wrap);
+}
+
+function iconBtn(text, title, onClick, danger = false) {
+    const b = document.createElement("button");
+    b.className = "icon-btn" + (danger ? " danger" : "");
+    b.textContent = text;
+    b.title = title;
+    b.addEventListener("click", onClick);
+    return b;
+}
+
+function renderPager() {
+    const limit = parseInt($("f-limit").value, 10);
+    const pages = Math.ceil(state.total / limit);
+    const pager = $("pager");
+
+    if (pages <= 1) {
+        pager.style.display = "none";
+        return;
+    }
+    pager.style.display = "flex";
+    setText("pager-info", `共 ${fmt.num(state.total)} 条 · 第 ${state.page + 1}/${pages} 页`);
+
+    const host = $("pager-pages");
+    host.textContent = "";
+
+    const addBtn = (label, page, disabled, active) => {
+        const b = document.createElement("button");
+        b.textContent = label;
+        b.disabled = disabled;
+        if (active) b.className = "active";
+        b.addEventListener("click", () => {
+            state.page = page;
+            load();
+            window.scrollTo({ top: 0, behavior: "smooth" });
+        });
+        host.appendChild(b);
+    };
+
+    addBtn("‹", state.page - 1, state.page === 0, false);
+    const start = Math.max(0, state.page - 2);
+    const end = Math.min(pages, start + 5);
+    for (let i = start; i < end; i++) addBtn(String(i + 1), i, false, i === state.page);
+    addBtn("›", state.page + 1, state.page >= pages - 1, false);
+}
+
+function renderBulk() {
+    const n = state.selected.size;
+    $("bulk-bar").style.display = n > 0 ? "flex" : "none";
+    setText("bulk-count", n);
+}
+
+function toggleSelect(hash) {
+    if (state.selected.has(hash)) state.selected.delete(hash);
+    else state.selected.add(hash);
+    render();
+}
+
+/* --------------------------------------------------------------------------
+   通用弹窗
+   -------------------------------------------------------------------------- */
+
+let modalAction = null;
+
+function openModal({
+    title,
+    text = "",
+    icon = "🗂",
+    mode = "input",
+    value = "",
+    okText = "确定",
+    danger = false,
+    onOk,
+}) {
+    setText("modal-title", title);
+    setText("modal-text", text);
+    $("modal-ico").textContent = icon;
+    $("modal-ico").className = "ico" + (danger ? " danger" : "");
+
+    const inputWrap = $("modal-input-wrap");
+    const selectWrap = $("modal-select-wrap");
+    inputWrap.style.display = mode === "input" ? "block" : "none";
+    selectWrap.style.display = mode === "select" ? "block" : "none";
+
+    if (mode === "input") {
+        const input = $("modal-input");
+        input.value = value;
+        input.placeholder = "文件夹名称";
+        input.maxLength = 64;
+        setTimeout(() => {
+            input.focus();
+            input.select();
+        }, 60);
+    }
+
+    const okBtn = $("btn-modal-ok");
+    okBtn.textContent = okText;
+    okBtn.className = "btn btn-sm " + (danger ? "btn-danger" : "btn-primary");
+
+    modalAction = onOk;
+    $("modal-overlay").classList.add("show");
+    $("app-modal").classList.add("show");
+}
+
+function closeModal() {
+    $("modal-overlay").classList.remove("show");
+    $("app-modal").classList.remove("show");
+    modalAction = null;
+}
+
+/* --------------------------------------------------------------------------
+   文件夹操作
+   -------------------------------------------------------------------------- */
+
+function promptCreateFolder(parentId) {
+    const parent = parentId === null ? null : findNode(parentId);
+    openModal({
+        title: "新建文件夹",
+        text: parent ? `将在「${parent.name}」下创建` : "将在根目录下创建",
+        icon: "🗂",
+        mode: "input",
+        value: "",
+        okText: "创建",
+        onOk: async (input) => {
+            const name = input.trim();
+            if (!name) {
+                toast("请输入文件夹名称", "error");
+                return false;
+            }
+            try {
+                await API.post("/api/folders", { name, parent_id: parentId });
+                toast("文件夹已创建", "success");
+                await loadTree();
+                renderTree();
+                renderFolderStrip();
+                return true;
+            } catch (e) {
+                toast(e.message, "error");
+                return false;
+            }
+        },
+    });
+}
+
+function promptRenameFolder(node) {
+    openModal({
+        title: "重命名文件夹",
+        icon: "✎",
+        mode: "input",
+        value: node.name,
+        okText: "保存",
+        onOk: async (input) => {
+            const name = input.trim();
+            if (!name) {
+                toast("请输入文件夹名称", "error");
+                return false;
+            }
+            if (name === node.name) return true;
+            try {
+                await API.call(`/api/folders/${node.id}`, {
+                    method: "PATCH",
+                    body: JSON.stringify({ name }),
+                });
+                toast("已重命名", "success");
+                await loadTree();
+                renderTree();
+                renderBreadcrumb();
+                renderFolderStrip();
+                return true;
+            } catch (e) {
+                toast(e.message, "error");
+                return false;
+            }
+        },
+    });
+}
+
+function promptDeleteFolder(node) {
+    const hasContent = node.image_count || node.children.length;
+    openModal({
+        title: `删除「${node.name}」？`,
+        text: hasContent
+            ? `该目录含 ${node.image_count} 张图片、${node.children.length} 个子目录。删除后子目录一并移除，图片文件会保留并回到根目录。`
+            : "该目录为空，删除后无法恢复。",
+        icon: "🗑",
+        mode: "none",
+        okText: "删除",
+        danger: true,
+        onOk: async () => {
+            try {
+                const r = await API.del(`/api/folders/${node.id}`);
+                toast(`已删除 ${r?.deleted_folders ?? 1} 个目录`, "success");
+                await loadTree();
+                if (state.current === node.id) {
+                    navigate(null);
+                } else {
+                    renderTree();
+                    renderFolderStrip();
+                }
+                return true;
+            } catch (e) {
+                toast(e.message, "error");
+                return false;
+            }
+        },
+    });
+}
+
+/* --------------------------------------------------------------------------
+   移动图片
+   -------------------------------------------------------------------------- */
+
+async function moveImages(hashes, folderId) {
+    try {
+        const r = await API.post("/api/images/move", {
+            hashes,
+            folder_id: folderId === null ? null : folderId,
+        });
+        toast(`已移动 ${r ?? hashes.length} 张图片`, "success");
+        await loadTree();
+        renderTree();
+        renderFolderStrip();
+        load();
+        refreshNavCounts();
+    } catch (e) {
+        toast("移动失败：" + e.message, "error");
+    }
+}
+
+function promptMoveImages(hashes) {
+    fillFolderOptions($("modal-select"), state.current);
+    openModal({
+        title: `移动 ${hashes.length} 张图片`,
+        text: "选择目标位置，图片将从当前目录移出。",
+        icon: "📁",
+        mode: "select",
+        okText: "移动",
+        onOk: async () => {
+            const raw = $("modal-select").value;
+            await moveImages(hashes, raw === "" ? null : parseInt(raw, 10));
+            return true;
+        },
+    });
+}
+
+/* --------------------------------------------------------------------------
+   详情抽屉
+   -------------------------------------------------------------------------- */
+
+async function openDetail(hash) {
+    state.currentImage = hash;
+    const body = $("drawer-body");
+    body.textContent = "";
+    const spinner = document.createElement("div");
+    spinner.className = "empty-state";
+    spinner.innerHTML = '<span class="spinner"></span>';
+    body.appendChild(spinner);
+
+    $("drawer-overlay").classList.add("show");
+    $("detail-drawer").classList.add("show");
+
+    try {
+        const info = await API.get(`/images/${hash}/info`);
+        renderDetail(info);
+    } catch {
+        body.textContent = "";
+        const box = document.createElement("div");
+        box.className = "empty-state";
+        box.innerHTML = '<div class="icon">⚠</div><div class="title">无法获取详情</div>';
+        body.appendChild(box);
+    }
+}
+
+function renderDetail(info) {
+    const body = $("drawer-body");
+    body.textContent = "";
+
+    const prev = document.createElement("div");
+    prev.style.cssText =
+        "background:rgba(0,0,0,0.25);border:1px solid var(--border-subtle);border-radius:var(--radius-md);display:grid;place-items:center;padding:16px;margin-bottom:20px;min-height:180px";
+    const im = document.createElement("img");
+    im.src = `/images/${info.hash}`;
+    im.alt = info.hash;
+    im.style.maxWidth = "100%";
+    im.style.maxHeight = "320px";
+    im.style.objectFit = "contain";
+    im.onerror = () => {
+        im.replaceWith(
+            Object.assign(document.createElement("div"), {
+                className: "muted",
+                textContent: "预览不可用",
+            })
+        );
+    };
+    prev.appendChild(im);
+    body.appendChild(prev);
+
+    const kv = document.createElement("dl");
+    kv.className = "kv";
+    [
+        ["哈希", info.hash, "hash"],
+        ["格式", fmt.mime(info.mime_type)],
+        ["原始 MIME", info.mime_type],
+        ["扩展名", info.extension],
+        ["体积", fmt.bytes(info.size)],
+        ["访问次数", fmt.num(info.access_count)],
+        ["上传时间", fmt.time(info.created_at)],
+        ["最后访问", info.last_accessed ? fmt.time(info.last_accessed) : "从未"],
+    ].forEach(([k, v, cls]) => {
+        const dt = document.createElement("dt");
+        dt.textContent = k;
+        const dd = document.createElement("dd");
+        dd.textContent = v;
+        if (cls) dd.className = cls;
+        kv.append(dt, dd);
+    });
+    body.appendChild(kv);
+
+    const t = document.createElement("div");
+    t.style.marginTop = "24px";
+    t.style.fontSize = "13px";
+    t.style.fontWeight = "700";
+    t.textContent = "实时转换";
+    body.appendChild(t);
+
+    const grid = document.createElement("div");
+    grid.style.cssText = "display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px";
+    [
+        ["@w800", "缩放 800px 宽"],
+        ["@jpeg_q80", "JPEG 质量 80"],
+        ["@webp_q75", "WebP 质量 75"],
+        ["@avif", "AVIF 编码"],
+        ["@w400_h300", "等比缩放"],
+        ["@b64", "Base64 输出"],
+    ].forEach(([suffix, label]) => {
+        const b = document.createElement("button");
+        b.className = "btn btn-secondary btn-sm";
+        b.style.justifyContent = "space-between";
+        const s1 = document.createElement("code");
+        s1.className = "mono";
+        s1.style.fontSize = "11.5px";
+        s1.textContent = suffix;
+        const s2 = document.createElement("span");
+        s2.style.fontSize = "11px";
+        s2.style.color = "var(--text-muted)";
+        s2.textContent = label;
+        b.append(s1, s2);
+        b.addEventListener("click", () =>
+            copyText(`${location.origin}/images/${info.hash}${suffix}`)
+        );
+        grid.appendChild(b);
+    });
+    body.appendChild(grid);
+}
+
+function closeDrawer() {
+    $("drawer-overlay").classList.remove("show");
+    $("detail-drawer").classList.remove("show");
+}
+
+/* --------------------------------------------------------------------------
+   删除确认
+   -------------------------------------------------------------------------- */
+
+function confirmDelete(hashes) {
+    openModal({
+        title: hashes.length > 1 ? `删除 ${hashes.length} 张图片？` : "确认删除这张图片？",
+        text: "原始文件与关联缓存将从磁盘移除，且不可恢复。",
+        icon: "🗑",
+        mode: "none",
+        okText: "删除",
+        danger: true,
+        onOk: async () => {
+            let ok = 0;
+            for (const h of hashes) {
+                try {
+                    await API.del(`/images/${h}`);
+                    ok++;
+                } catch (e) {
+                    toast(`删除 ${fmt.hash(h, 10)} 失败：${e.message}`, "error");
+                }
+            }
+            if (ok) toast(`已删除 ${ok} 张图片`, "success");
+            hashes.forEach((h) => state.selected.delete(h));
+            await load();
+            await loadTree();
+            renderTree();
+            renderFolderStrip();
+            if (state.currentImage && hashes.includes(state.currentImage)) closeDrawer();
+            return true;
+        },
+    });
+}
+
+/* --------------------------------------------------------------------------
+   上传
+   -------------------------------------------------------------------------- */
+
+function initUpload() {
+    const zone = $("dropzone");
+    const input = $("file-input");
+
+    $("btn-upload").addEventListener("click", () => {
+        const node = state.current === null ? null : findNode(state.current);
+        setText(
+            "upload-hint",
+            node ? `上传后归入「${node.name}」` : "上传后位于根目录（未归档）"
+        );
+        $("upload-overlay").classList.add("show");
+        $("upload-drawer").classList.add("show");
+    });
+
+    $("btn-upload-close").addEventListener("click", closeUpload);
+    $("upload-overlay").addEventListener("click", closeUpload);
+    $("btn-upload-start").addEventListener("click", () => input.click());
+
+    zone.addEventListener("click", () => input.click());
+    zone.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        zone.classList.add("over");
+    });
+    zone.addEventListener("dragleave", () => zone.classList.remove("over"));
+    zone.addEventListener("drop", (e) => {
+        e.preventDefault();
+        zone.classList.remove("over");
+        uploadFiles(e.dataTransfer.files);
+    });
+    input.addEventListener("change", () => {
+        uploadFiles(input.files);
+        input.value = "";
+    });
+}
+
+function closeUpload() {
+    $("upload-overlay").classList.remove("show");
+    $("upload-drawer").classList.remove("show");
+}
+
+async function uploadFiles(files) {
+    const list = Array.from(files).filter((f) => f.type.startsWith("image/"));
+    if (!list.length) {
+        toast("请选择图片文件", "error");
+        return;
+    }
+
+    const out = $("upload-result");
+    out.textContent = "";
+    let ok = 0;
+    let dup = 0;
+
+    for (const f of list) {
+        try {
+            const data = await uploadTo(f, state.current);
+            ok++;
+            const row = document.createElement("div");
+            row.style.cssText =
+                "display:flex;align-items:center;gap:10px;padding:8px 0;font-size:13px;border-bottom:1px solid var(--border-subtle)";
+            const tag = document.createElement("span");
+            tag.className = "badge badge-success";
+            tag.textContent = "已入库";
+            const name = document.createElement("code");
+            name.className = "mono";
+            name.style.fontSize = "12px";
+            name.textContent = fmt.hash(data.hash, 16);
+            const size = document.createElement("span");
+            size.className = "muted";
+            size.textContent = fmt.bytes(data.size);
+            row.append(tag, name, size);
+            out.appendChild(row);
+        } catch (e) {
+            const msg = String(e.message || "");
+            if (msg.includes("已存在") || msg.includes("重复")) dup++;
+            else toast(`${f.name} 上传失败：${msg}`, "error");
+        }
+    }
+
+    if (ok) toast(`成功上传 ${ok} 个文件`, "success");
+    if (dup) toast(`${dup} 个文件已存在，已自动去重`, "info");
+    await load();
+    await loadTree();
+    renderTree();
+    renderFolderStrip();
+}
+
+/** 带文件夹归属的上传 */
+async function uploadTo(file, folderId) {
+    const form = new FormData();
+    form.append("file", file);
+    if (folderId !== null && folderId !== undefined) {
+        form.append("folder_id", String(folderId));
+    }
+    const res = await fetch("/upload", { method: "POST", body: form });
+    const payload = await res.json();
+    if (!res.ok || payload.success === false) {
+        throw new Error(payload.message || "上传失败");
+    }
+    return payload.data ?? payload;
+}
+
+/* --------------------------------------------------------------------------
+   筛选弹窗
+   -------------------------------------------------------------------------- */
+
+function initFilter() {
+    const panel = $("filter-panel");
+    const btn = $("btn-filter");
+
+    btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        panel.classList.toggle("open");
+    });
+
+    document.addEventListener("click", (e) => {
+        if (!panel.contains(e.target) && e.target !== btn) {
+            panel.classList.remove("open");
+        }
+    });
+
+    $("btn-filter-apply").addEventListener("click", () => {
+        panel.classList.remove("open");
+        state.page = 0;
+        load();
+    });
+
+    $("btn-filter-reset").addEventListener("click", () => {
+        $("f-mime").value = "";
+        $("f-minsize").value = "";
+        $("f-maxsize").value = "";
+        $("f-order").value = "created_at";
+        $("f-dir").value = "desc";
+        $("f-limit").value = "24";
+        state.page = 0;
+        load();
+    });
+
+    // 标记已启用的筛选条件
+    const mark = () => {
+        const active =
+            $("f-mime").value ||
+            $("f-minsize").value ||
+            $("f-maxsize").value ||
+            $("f-order").value !== "created_at" ||
+            $("f-dir").value !== "desc";
+        $("filter-dot").style.display = active ? "inline-block" : "none";
+    };
+    ["f-mime", "f-minsize", "f-maxsize", "f-order", "f-dir"].forEach((id) => {
+        $(id).addEventListener("change", mark);
+    });
+}
+
+/* --------------------------------------------------------------------------
+   事件绑定
+   -------------------------------------------------------------------------- */
+
+function initEvents() {
+    $("f-search").addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+            state.page = 0;
+            load();
+        }
+    });
+
+    ["f-mime", "f-minsize", "f-maxsize", "f-order", "f-dir", "f-limit"].forEach((id) => {
+        $(id).addEventListener("change", () => {
+            state.page = 0;
+            load();
+        });
+    });
+
+    $("view-grid").addEventListener("click", () => {
+        state.view = "grid";
+        $("view-grid").classList.add("active");
+        $("view-list").classList.remove("active");
+        renderList();
+    });
+    $("view-list").addEventListener("click", () => {
+        state.view = "list";
+        $("view-list").classList.add("active");
+        $("view-grid").classList.remove("active");
+        renderList();
+    });
+
+    $("btn-new-folder").addEventListener("click", () => promptCreateFolder(state.current));
+    $("btn-tree-new").addEventListener("click", () => promptCreateFolder(state.current));
+
+    $("btn-tree-expand").addEventListener("click", () => {
+        const allExpanded = state.collapsed.size === 0 && !state.rootCollapsed;
+        if (allExpanded) {
+            state.flat.forEach((n) => state.collapsed.add(n.id));
+            state.rootCollapsed = true;
+        } else {
+            state.collapsed.clear();
+            state.rootCollapsed = false;
+        }
+        renderTree();
+    });
+
+    $("btn-bulk-clear").addEventListener("click", () => {
+        state.selected.clear();
+        render();
+    });
+    $("btn-bulk-move").addEventListener("click", () => {
+        if (state.selected.size) promptMoveImages(Array.from(state.selected));
+    });
+    $("btn-bulk-copy").addEventListener("click", () => {
+        const urls = Array.from(state.selected)
+            .map((h) => `${location.origin}/images/${h}`)
+            .join("\n");
+        copyText(urls, `已复制 ${state.selected.size} 条链接`);
+    });
+    $("btn-bulk-delete").addEventListener("click", () => {
+        if (state.selected.size) confirmDelete(Array.from(state.selected));
+    });
+
+    $("drawer-close").addEventListener("click", closeDrawer);
+    $("drawer-overlay").addEventListener("click", closeDrawer);
+    $("modal-overlay").addEventListener("click", closeModal);
+    $("btn-modal-cancel").addEventListener("click", closeModal);
+    $("btn-modal-ok").addEventListener("click", async () => {
+        if (!modalAction) return closeModal();
+        const input = $("modal-input").value;
+        const ok = await modalAction(input);
+        if (ok !== false) closeModal();
+    });
+
+    $("btn-detail-copy").addEventListener("click", () => {
+        if (state.currentImage) copyText(`${location.origin}/images/${state.currentImage}`);
+    });
+    $("btn-detail-delete").addEventListener("click", () => {
+        if (state.currentImage) confirmDelete([state.currentImage]);
+    });
+
+    document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") {
+            closeDrawer();
+            closeModal();
+            closeUpload();
+        }
+    });
+}
+
+/* --------------------------------------------------------------------------
+   启动
+   -------------------------------------------------------------------------- */
+
+async function init() {
+    initEvents();
+    initFilter();
+    initUpload();
+
+    await loadTree();
+    renderTree();
+    renderBreadcrumb();
+    renderFolderStrip();
+    await load();
+}
+
+init();
+</script>
+</body>
+</html>

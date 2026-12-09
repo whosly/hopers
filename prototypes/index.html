@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HOPERS · 高性能 Rust 图床服务 | 产品白皮书</title>
+<meta name="description" content="HOPERS 是一套基于 Rust + Axum 构建的现代化高性能图床服务，支持实时转换、智能缓存与 JPEG/PNG/GIF/WebP/AVIF/ICO 全格式覆盖。">
+<link rel="stylesheet" href="/assets/theme.css?v={{ASSET_VERSION}}">
+<link rel="stylesheet" href="/assets/home.css?v={{ASSET_VERSION}}">
+</head>
+<body>
+
+<nav class="site-nav">
+  <div class="container site-nav-inner">
+    <a href="/" class="brand">
+      <span class="brand-mark">H</span>
+      <span>HOPERS</span>
+    </a>
+    <div class="nav-links">
+      <a href="#capabilities">核心能力</a>
+      <a href="#architecture">技术架构</a>
+      <a href="#formats">格式支持</a>
+      <a href="#quickstart">快速开始</a>
+      <a href="#faq">常见问题</a>
+    </div>
+    <div class="nav-actions">
+      <a href="/docs" class="btn btn-ghost btn-sm">API 文档</a>
+      <a href="/admin" class="btn btn-primary btn-sm">进入控制台</a>
+    </div>
+  </div>
+</nav>
+
+<!-- ================= HERO ================= -->
+<header class="hero">
+  <div class="container hero-inner">
+    <div>
+      <span class="section-label">产品白皮书 · 2026</span>
+      <h1 class="hero-title">
+        让每一张图片<br>
+        <span class="gradient-text">以最优形态抵达终端</span>
+      </h1>
+      <p class="hero-desc">
+        HOPERS 是一套以 Rust + Axum 重写的高性能图床服务。它用内容哈希做去重存储，
+        用 URL 参数做实时格式转换，用热度评分模型管理转换缓存——
+        把「一张图」变成「一次请求即可命中任意规格」的基础设施能力。
+      </p>
+      <div class="hero-cta">
+        <a href="#quickstart" class="btn btn-primary">快速开始</a>
+        <a href="/admin" class="btn btn-secondary">查看控制台</a>
+      </div>
+      <div class="hero-meta">
+        <div class="hero-meta-item">
+          <div class="k">运行时</div>
+          <div class="v">Rust 2024</div>
+        </div>
+        <div class="hero-meta-item">
+          <div class="k">Web 框架</div>
+          <div class="v">Axum 0.8</div>
+        </div>
+        <div class="hero-meta-item">
+          <div class="k">存储层</div>
+          <div class="v">SeaORM · 三库支持</div>
+        </div>
+        <div class="hero-meta-item">
+          <div class="k">许可证</div>
+          <div class="v">MIT</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="hero-panel">
+      <div class="hero-panel-head">
+        <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
+        <span class="hero-panel-title">transform demo</span>
+      </div>
+      <div class="hero-panel-body">
+        <div class="transform-demo">
+          <div class="transform-row">
+            <span class="op">@w800</span>
+            <span class="desc">缩放到 800px 宽</span>
+            <span class="out">png</span>
+          </div>
+          <div class="transform-row">
+            <span class="op">@jpeg</span>
+            <span class="desc">转 JPEG，去除透明通道</span>
+            <span class="out">jpg</span>
+          </div>
+          <div class="transform-row">
+            <span class="op">@webp_q80</span>
+            <span class="desc">WebP 有损压缩，质量 80</span>
+            <span class="out">webp</span>
+          </div>
+          <div class="transform-row">
+            <span class="op">@avif</span>
+            <span class="desc">AVIF，体积再降约 50%</span>
+            <span class="out">avif</span>
+          </div>
+          <div class="transform-row">
+            <span class="op">@w400_h300</span>
+            <span class="desc">等比缩放至指定尺寸</span>
+            <span class="out">png</span>
+          </div>
+          <div class="transform-row">
+            <span class="op">@b64</span>
+            <span class="desc">直接返回 Base64 编码</span>
+            <span class="out">json</span>
+          </div>
+        </div>
+        <div class="demo-result">
+          <span>✓</span>
+          <span>一次请求完成转换，无需预生成多份副本</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<!-- ================= 指标 ================= -->
+<section class="section section-alt">
+  <div class="container">
+    <div class="metrics">
+      <div class="metric">
+        <div class="num gradient-text">6</div>
+        <div class="label">主流图片格式全支持</div>
+      </div>
+      <div class="metric">
+        <div class="num gradient-text">8<span class="unit">K</span></div>
+        <div class="label">单边最大处理尺寸</div>
+      </div>
+      <div class="metric">
+        <div class="num gradient-text">3</div>
+        <div class="label">数据库后端可切换</div>
+      </div>
+      <div class="metric">
+        <div class="num gradient-text">100<span class="unit">%</span></div>
+        <div class="label">转换结果命中率导向</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= 核心能力 ================= -->
+<section class="section" id="capabilities">
+  <div class="container">
+    <div class="section-head">
+      <span class="section-label">核心能力</span>
+      <h2 class="section-title">为图床场景重新设计的四个支柱</h2>
+      <p class="section-desc">
+        HOPERS 不只是「存图 + 返图」。它围绕内容寻址、实时派生、按需缓存三条主线，
+        解决图床在真实业务中遇到的存储膨胀、带宽浪费与运维复杂度问题。
+      </p>
+    </div>
+
+    <div class="cap-grid">
+      <article class="cap-card">
+        <div class="cap-icon">🧬</div>
+        <h3 class="cap-title">内容寻址去重</h3>
+        <p class="cap-desc">
+          上传即计算 SHA-256，同一文件再次上传不会占用任何额外空间，
+          也天然抵御了「换个文件名重复上传」的资源浪费。
+        </p>
+        <ul class="cap-list">
+          <li>SHA-256 全文件哈希，碰撞概率可忽略</li>
+          <li>命中已有内容即刻返回，零写入</li>
+          <li>两级目录分片，避免单目录文件过多</li>
+        </ul>
+      </article>
+
+      <article class="cap-card">
+        <div class="cap-icon">⚡</div>
+        <h3 class="cap-title">URL 参数实时转换</h3>
+        <p class="cap-desc">
+          尺寸、格式、质量、透明背景全部编码在 URL 路径里。
+          不需要为同一张图预生成十几个尺寸，规则由请求方按需表达。
+        </p>
+        <ul class="cap-list">
+          <li>支持 JPEG / PNG / WebP / AVIF / GIF / ICO</li>
+          <li>Lanczos3 高质量重采样</li>
+          <li>AVIF、PNG 智能压缩参数映射</li>
+          <li>动图可提取首帧转为静图</li>
+        </ul>
+      </article>
+
+      <article class="cap-card">
+        <div class="cap-icon">🧠</div>
+        <h3 class="cap-title">热度感知缓存</h3>
+        <p class="cap-desc">
+          转换结果按「原图哈希 + 标准化参数」生成缓存键。
+          热度评分随时间衰减，空间占用超阈值时优先淘汰冷门条目。
+        </p>
+        <ul class="cap-list">
+          <li>参数标准化，保证等价参数命中同一缓存</li>
+          <li>热度衰减 + 零热度优先清理</li>
+          <li>定时任务自动维护，无需人工干预</li>
+        </ul>
+      </article>
+
+      <article class="cap-card">
+        <div class="cap-icon">🛡️</div>
+        <h3 class="cap-title">类型可信与安全加固</h3>
+        <p class="cap-desc">
+          文件类型由内容嗅探决定，而非信任客户端声明。
+          响应头写入经过合法性校验，非法字符只会被跳过而非中断服务。
+        </p>
+        <ul class="cap-list">
+          <li>基于魔数的真实 MIME 检测</li>
+          <li>响应头值合法性校验，杜绝头部注入</li>
+          <li>日志输出转义，防止日志伪造</li>
+        </ul>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- ================= 技术架构 ================= -->
+<section class="section section-alt" id="architecture">
+  <div class="container">
+    <div class="section-head">
+      <span class="section-label">技术架构</span>
+      <h2 class="section-title">清晰分层的 Rust 服务结构</h2>
+      <p class="section-desc">
+        从接入层到存储层，每一层职责单一、可独立替换。
+        异步 I/O 与 CPU 密集处理严格分离，是高并发下依然稳定的根本原因。
+      </p>
+    </div>
+
+    <div class="arch">
+      <div class="arch-layer">
+        <div class="arch-tier">接入层</div>
+        <div class="arch-item">Axum Router<span>RESTful 路由</span></div>
+        <div class="arch-item">中间件栈<span>CORS · 日志 · 超时 · 体积限制</span></div>
+      </div>
+      <div class="arch-layer">
+        <div class="arch-tier">处理器层</div>
+        <div class="arch-item">ImageHandler<span>上传 · 访问 · 转换</span></div>
+        <div class="arch-item">CacheHandler<span>统计 · 清理 · 衰减</span></div>
+        <div class="arch-item">HealthHandler<span>健康检查 · 系统指标</span></div>
+      </div>
+      <div class="arch-layer">
+        <div class="arch-tier">服务层</div>
+        <div class="arch-item">ImageService<span>哈希 · 去重 · 读写</span></div>
+        <div class="arch-item">TransformService<span>解码 · 缩放 · 编码</span></div>
+        <div class="arch-item">CacheService<span>缓存键 · 热度 · 淘汰</span></div>
+      </div>
+      <div class="arch-layer">
+        <div class="arch-tier">仓储层</div>
+        <div class="arch-item">ImageRepository<span>图片元数据</span></div>
+        <div class="arch-item">CacheRepository<span>缓存条目</span></div>
+      </div>
+      <div class="arch-layer">
+        <div class="arch-tier">存储层</div>
+        <div class="arch-item">SeaORM<span>SQLite · Postgres · MySQL</span></div>
+        <div class="arch-item">本地文件系统<span>图片 + 缓存双目录</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= 格式支持 ================= -->
+<section class="section" id="formats">
+  <div class="container">
+    <div class="section-head">
+      <span class="section-label">格式支持</span>
+      <h2 class="section-title">覆盖现代 Web 的全部主流格式</h2>
+      <p class="section-desc">
+        每种格式都有针对性的编码器与压缩策略。
+        JPEG 用质量分级，PNG 用自适应滤波器，WebP 按有无透明通道选择像素布局，
+        AVIF 直接使用原生编码器。
+      </p>
+    </div>
+
+    <div class="format-grid">
+      <div class="format-card">
+        <div class="format-head"><span class="format-ext">jpg</span><span class="format-name">JPEG</span></div>
+        <div class="format-features"><span>质量可调</span><span>去透明通道</span><span>静态</span></div>
+      </div>
+      <div class="format-card">
+        <div class="format-head"><span class="format-ext">png</span><span class="format-name">PNG</span></div>
+        <div class="format-features"><span>无损</span><span>透明通道</span><span>自适应滤波</span></div>
+      </div>
+      <div class="format-card">
+        <div class="format-head"><span class="format-ext">gif</span><span class="format-name">GIF</span></div>
+        <div class="format-features"><span>动图检测</span><span>首帧提取</span><span>静态</span></div>
+      </div>
+      <div class="format-card">
+        <div class="format-head"><span class="format-ext">webp</span><span class="format-name">WebP</span></div>
+        <div class="format-features"><span>有损/无损</span><span>透明通道</span><span>动图</span></div>
+      </div>
+      <div class="format-card">
+        <div class="format-head"><span class="format-ext">avif</span><span class="format-name">AVIF</span></div>
+        <div class="format-features"><span>超高压缩比</span><span>原生编码</span><span>静态</span></div>
+      </div>
+      <div class="format-card">
+        <div class="format-head"><span class="format-ext">ico</span><span class="format-name">ICO</span></div>
+        <div class="format-features"><span>图标格式</span><span>多尺寸</span><span>静态</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= 快速开始 ================= -->
+<section class="section section-alt" id="quickstart">
+  <div class="container">
+    <div class="section-head">
+      <span class="section-label">快速开始</span>
+      <h2 class="section-title">三条命令，服务跑起来</h2>
+      <p class="section-desc">
+        首次启动会自动生成默认配置文件并执行数据库迁移，无需手工准备 schema。
+      </p>
+    </div>
+
+    <div class="terminal">
+      <div class="terminal-bar">
+        <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
+        <span class="hero-panel-title">hopers — quickstart</span>
+      </div>
+      <div class="terminal-body"><span class="prompt">$</span> <span class="cmd">git clone https://github.com/whosly/hopers.git && cd hopers</span>
+<span class="prompt">$</span> <span class="cmd">cargo build --release</span>
+<span class="out">   Compiling hopers v0.4.0</span>
+<span class="out">    Finished release profile [optimized] target(s) in 1m 45s</span>
+<span class="prompt">$</span> <span class="cmd">./target/release/hopers</span>
+<span class="hl">   图床服务已启动，监听地址: http://0.0.0.0:3000</span>
+<span class="ok">   数据库迁移完成 · 缓存目录就绪</span>
+
+<span class="prompt">$</span> <span class="cmd">curl -F "file=@photo.png" http://localhost:3000/upload</span>
+<span class="out">   {"success":true,"data":{"hash":"0785a2c4...","mime_type":"image/png"}}</span>
+
+<span class="prompt">$</span> <span class="cmd">curl -o small.webp "http://localhost:3000/images/0785a2c4...@w800_webp_q80"</span>
+<span class="ok">   已转换并缓存：7858B → 284B</span></div>
+    </div>
+
+    <div class="deploy-grid" style="margin-top: var(--space-6);">
+      <div class="deploy-card">
+        <div class="deploy-title"><span>🐳</span><span>Docker Compose</span></div>
+        <p class="deploy-desc">一条命令拉起完整服务，内置 SQLite 持久化卷与健康检查。</p>
+        <div class="code-block"><div class="code-body"><span class="cmd">docker compose up -d</span></div></div>
+      </div>
+      <div class="deploy-card">
+        <div class="deploy-title"><span>⚙️</span><span>环境变量配置</span></div>
+        <p class="deploy-desc">所有配置项均可用 HOPERS_ 前缀的环境变量覆盖，便于容器化部署。</p>
+        <div class="code-block"><div class="code-body"><span class="cmd">HOPERS_SERVER_PORT</span>=8080
+<span class="cmd">HOPERS_DATABASE_DATABASE_TYPE</span>=postgres</div></div>
+      </div>
+      <div class="deploy-card">
+        <div class="deploy-title"><span>🗄️</span><span>切换数据库</span></div>
+        <p class="deploy-desc">默认 SQLite 零依赖开箱即用，生产环境可平滑切换至 Postgres 或 MySQL。</p>
+        <div class="code-block"><div class="code-body">[database]
+<span class="k">database_type</span> = <span class="s">"postgres"</span>
+<span class="k">connection_string</span> = <span class="s">"postgres://..."</span></div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= FAQ ================= -->
+<section class="section" id="faq">
+  <div class="container">
+    <div class="section-head" style="margin-left:auto;margin-right:auto;text-align:center;">
+      <span class="section-label">常见问题</span>
+      <h2 class="section-title">使用前你可能想知道的</h2>
+    </div>
+
+    <div class="faq-list">
+      <div class="faq-item">
+        <button class="faq-q">同一个文件重复上传会怎样？<span class="faq-arrow">▾</span></button>
+        <div class="faq-a"><div class="faq-a-inner">
+          服务会计算文件的 SHA-256 哈希。若已存在相同内容，直接返回原有记录，不会重复写入磁盘或数据库，存储占用保持不变。
+        </div></div>
+      </div>
+      <div class="faq-item">
+        <button class="faq-q">转换参数写错了会怎样？<span class="faq-arrow">▾</span></button>
+        <div class="faq-a"><div class="faq-a-inner">
+          尺寸超出 1–8192 像素或质量不在 1–100 范围时，接口会返回 400 及明确的参数错误说明。无法识别的参数会被忽略并回退到原图。
+        </div></div>
+      </div>
+      <div class="faq-item">
+        <button class="faq-q">动图 GIF 会被转成静态图吗？<span class="faq-arrow">▾</span></button>
+        <div class="faq-a"><div class="faq-a-inner">
+          默认保留动画原样返回。只有显式指定目标格式时，才会提取首帧进行静态转换，并通过 <span class="mono">x-gif-first-frame</span> 响应头告知调用方。
+        </div></div>
+      </div>
+      <div class="faq-item">
+        <button class="faq-q">缓存占用空间会无限增长吗？<span class="faq-arrow">▾</span></button>
+        <div class="faq-a"><div class="faq-a-inner">
+          不会。系统按配置的容量上限与存活时间维护缓存，热度评分随时间衰减。空间使用率超过阈值时，定时任务会自动淘汰冷门条目并回收空间。
+        </div></div>
+      </div>
+      <div class="faq-item">
+        <button class="faq-q">是否支持鉴权与访问控制？<span class="faq-arrow">▾</span></button>
+        <div class="faq-a"><div class="faq-a-inner">
+          当前版本聚焦于核心图床能力，尚未内置鉴权层。生产部署时建议在反向代理（Nginx / Caddy）上完成认证、限流与访问日志，HOPERS 自身保持无状态以便水平扩展。
+        </div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= CTA ================= -->
+<section class="section">
+  <div class="container">
+    <div class="cta-box">
+      <h2 class="cta-title">把图片交给基础设施</h2>
+      <p class="cta-desc">
+        部署一个实例，把上传交给 HOPERS，剩下的交给 URL。
+      </p>
+      <div class="cta-actions">
+        <a href="/admin" class="btn btn-primary">进入管理控制台</a>
+        <a href="/docs" class="btn btn-secondary">查看完整 API 文档</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer class="site-footer">
+  <div class="container footer-inner">
+    <div class="footer-note">
+      <strong>HOPERS</strong> · 高性能 Rust 图床服务<br>
+      本项目全部代码由 AI 生成并维护，采用 MIT 许可证。
+    </div>
+    <div class="footer-links">
+      <a href="/docs">API 文档</a>
+      <a href="/admin">管理控制台</a>
+      <a href="/admin/images">图片管理</a>
+      <a href="https://github.com/whosly/hopers" target="_blank" rel="noopener">GitHub</a>
+    </div>
+  </div>
+</footer>
+
+<div class="toast-host" id="toastHost"></div>
+
+<script>
+// FAQ 手风琴
+document.querySelectorAll('.faq-q').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+        var item = btn.closest('.faq-item');
+        var wasOpen = item.classList.contains('open');
+        document.querySelectorAll('.faq-item.open').forEach(function (other) {
+            if (other !== item) other.classList.remove('open');
+        });
+        item.classList.toggle('open', !wasOpen);
+    });
+});
+
+// 复制代码
+function toast(message, kind) {
+    var host = document.getElementById('toastHost');
+    if (!host) return;
+    var el = document.createElement('div');
+    el.className = 'toast ' + (kind || 'info');
+    el.textContent = message;
+    host.appendChild(el);
+    setTimeout(function () { el.remove(); }, 2600);
+}
+
+document.querySelectorAll('.copy-btn').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+        var body = btn.closest('.code-block').querySelector('.code-body');
+        var text = body ? body.innerText : '';
+        navigator.clipboard.writeText(text).then(function () {
+            var original = btn.textContent;
+            btn.textContent = '已复制';
+            btn.classList.add('copied');
+            toast('代码已复制到剪贴板', 'success');
+            setTimeout(function () {
+                btn.textContent = original;
+                btn.classList.remove('copied');
+            }, 1600);
+        });
+    });
+});
+
+// 平滑滚动时补偿吸顶导航高度
+document.querySelectorAll('a[href^="#"]').forEach(function (link) {
+    link.addEventListener('click', function (e) {
+        var target = document.querySelector(link.getAttribute('href'));
+        if (!target) return;
+        e.preventDefault();
+        var top = target.getBoundingClientRect().top + window.pageYOffset - 84;
+        window.scrollTo({ top: top, behavior: 'smooth' });
+    });
+});
+</script>
+
+</body>
+</html>

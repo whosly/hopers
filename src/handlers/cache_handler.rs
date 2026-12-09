@@ -5,7 +5,6 @@ use axum::{
 use serde::Serialize;
 
 use crate::app_state::AppState;
-use crate::handlers::static_files::CACHE_MANAGEMENT_HTML;
 use crate::models::CacheCleanupResult;
 use crate::services::CacheService;
 use crate::utils::AppError;
@@ -76,9 +75,4 @@ pub async fn clear_all_cache(
     let result = cache_service.clear_all().await?;
 
     Ok(Json(ApiResponse::success("清理完成", Some(result))))
-}
-
-/// 缓存管理面板（返回HTML页面）
-pub async fn cache_management_dashboard() -> impl IntoResponse {
-    axum::response::Html(CACHE_MANAGEMENT_HTML)
 }

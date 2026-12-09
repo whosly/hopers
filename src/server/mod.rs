@@ -58,8 +58,14 @@ pub fn start_cache_cleanup_task(app_state: AppState, config: &AppConfig) -> Opti
 
 /// 打印API接口信息
 pub fn print_api_info() {
+    info!("页面入口:");
+    info!("  产品首页: GET      /");
+    info!("  API文档:  GET      /docs");
+    info!("  控制台:   GET      /admin");
+    info!("  图片管理: GET      /admin/images");
+    info!("  缓存管理: GET      /admin/cache");
+    info!("  系统设置: GET      /admin/settings");
     info!("API接口:");
-    info!("  API文档:  GET      /");
     info!("  健康检查: GET      /health");
     info!("  上传图片: POST     /upload");
     info!("  获取图片: GET      /images/<filename>");
@@ -67,7 +73,6 @@ pub fn print_api_info() {
     info!("  查询列表: GET/POST /api/images/query");
     info!("  统计信息: GET      /api/stats");
     info!("  删除图片: DEL      /images/<filename>");
-    info!("  缓存管理: GET      /cache/management");
     info!("  缓存统计: GET      /api/cache/stats");
     info!("  缓存清理: POST     /api/cache/cleanup/auto");
     info!("  热度衰减: POST     /api/cache/decay");

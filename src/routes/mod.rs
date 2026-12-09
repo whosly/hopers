@@ -3,24 +3,35 @@ use axum::{
     extract::DefaultBodyLimit,
     http::Method,
     middleware,
-    routing::{delete, get, post},
+    routing::{delete, get, patch, post},
 };
 use tower_http::cors::{Any, CorsLayer};
 
 use crate::app_state::AppState;
 use crate::config::AppConfig;
 use crate::handlers::{
-    api_docs, auto_cleanup_cache, cache_management_dashboard, clear_all_cache, decay_heat_scores,
-    delete_image, get_cache_stats, get_image, get_image_info, get_stats, get_system_stats,
-    health_check_detailed, query_images_get, query_images_post, upload_image,
+    admin_cache, admin_dashboard, admin_images, admin_settings, auto_cleanup_cache,
+    cache_management_redirect, clear_all_cache, create_folder, decay_heat_scores, delete_folder,
+    delete_image, docs_page, get_cache_stats, get_folder_tree, get_image, get_image_info,
+    get_stats, get_system_stats, health_check_detailed, home_page, list_folders, move_images,
+    query_images_get, query_images_post, rename_folder, serve_asset, upload_image,
 };
 use crate::middleware::{log_requests, request_timeout};
 
 /// 创建应用路由
 pub fn create_routes(app_state: AppState, config: &AppConfig) -> Router {
     let mut app = Router::new()
-        // API文档根路径
-        .route("/", get(api_docs))
+        // 产品白皮书首页
+        .route("/", get(home_page))
+        // API 文档
+        .route("/docs", get(docs_page))
+        // 后台控制台
+        .route("/admin", get(admin_dashboard))
+        .route("/admin/images", get(admin_images))
+        .route("/admin/cache", get(admin_cache))
+        .route("/admin/settings", get(admin_settings))
+        // 静态资源（内嵌）
+        .route("/assets/{filename}", get(serve_asset))
         // 健康检查
         .route("/health", get(health_check_detailed))
         .route("/health/detailed", get(health_check_detailed))
@@ -37,6 +48,15 @@ pub fn create_routes(app_state: AppState, config: &AppConfig) -> Router {
             "/api/images/query",
             get(query_images_get).post(query_images_post),
         )
+        // 文件夹管理
+        .route("/api/folders", get(get_folder_tree).post(create_folder))
+        .route("/api/folders/list", get(list_folders))
+        .route(
+            "/api/folders/{id}",
+            patch(rename_folder).delete(delete_folder),
+        )
+        // 移动图片到文件夹
+        .route("/api/images/move", post(move_images))
         // 获取统计信息
         .route("/api/stats", get(get_stats))
         // 删除图片
@@ -46,7 +66,8 @@ pub fn create_routes(app_state: AppState, config: &AppConfig) -> Router {
         .route("/api/cache/cleanup/auto", post(auto_cleanup_cache))
         .route("/api/cache/decay", post(decay_heat_scores))
         .route("/api/cache/clear", delete(clear_all_cache))
-        .route("/cache/management", get(cache_management_dashboard))
+        // 旧版缓存管理入口 → 后台缓存模块
+        .route("/cache/management", get(cache_management_redirect))
         // 注入应用状态
         .with_state(app_state.clone())
         // 添加文件大小限制中间件
@@ -64,7 +85,13 @@ pub fn create_routes(app_state: AppState, config: &AppConfig) -> Router {
     // 添加CORS中间件（如果启用）
     if config.server.enable_cors {
         let cors = CorsLayer::new()
-            .allow_methods([Method::GET, Method::POST, Method::DELETE])
+            .allow_methods([
+                Method::GET,
+                Method::POST,
+                Method::DELETE,
+                Method::PATCH,
+                Method::PUT,
+            ])
             .allow_headers(Any)
             .allow_origin(Any);
 

@@ -2,12 +2,12 @@ use async_trait::async_trait;
 use chrono::Utc;
 use sea_orm::{
     ActiveModelTrait, ColumnTrait, Condition, ConnectionTrait, DatabaseConnection, EntityTrait,
-    PaginatorTrait, QueryFilter, QueryOrder, Statement,
+    PaginatorTrait, QueryFilter, QueryOrder, QuerySelect, QueryTrait, Statement,
 };
 use std::sync::Arc;
 use tracing::{debug, info};
 
-use crate::entities::{Image, image};
+use crate::entities::{Image, ImageFolder, image, image_folder};
 use crate::models::{ImageInfo, ImageQuery, ImageStats, TimeStat, TypeStat};
 use crate::repositories::{BaseRepository, PageResult, Repository};
 use crate::utils::AppError;
@@ -73,6 +73,31 @@ impl ImageRepository {
 
         if let Some(search) = &query.search {
             condition = condition.add(image::Column::Hash.contains(search));
+        }
+
+        // 文件夹过滤
+        //
+        // 指定文件夹时只返回该文件夹直接关联的图片；
+        // `in_root` 时只返回未归入任何文件夹的图片（即根目录）。
+        if let Some(folder_id) = query.folder_id {
+            condition = condition.add(
+                image::Column::Hash.in_subquery(
+                    ImageFolder::find()
+                        .select_only()
+                        .column(image_folder::Column::ImageHash)
+                        .filter(image_folder::Column::FolderId.eq(folder_id))
+                        .into_query(),
+                ),
+            );
+        } else if query.in_root.unwrap_or(false) {
+            condition = condition.add(
+                image::Column::Hash.not_in_subquery(
+                    ImageFolder::find()
+                        .select_only()
+                        .column(image_folder::Column::ImageHash)
+                        .into_query(),
+                ),
+            );
         }
 
         condition
