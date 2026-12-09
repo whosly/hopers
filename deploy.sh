@@ -88,7 +88,8 @@ prepare_data_dirs() {
     mkdir -p "$dir"
   done
 
-  # 目录属主决定容器内能否写入:Linux 上属主不匹配会直接写失败
+  # 目录属主决定容器内能否写入:Linux 上属主不匹配会直接写失败。
+  # 镜像的入口脚本在启动时也会修正属主,这里提前改好可以省掉容器内的一次遍历。
   if [[ "$(uname -s)" == "Darwin" ]]; then
     # macOS 共享目录不做 uid 校验,只需保证当前用户可写
     return 0

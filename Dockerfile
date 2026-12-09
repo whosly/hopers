@@ -63,14 +63,22 @@ COPY --from=builder /app/target/release/hopers /app/hopers
 RUN mkdir -p /app/uploads /app/cache /app/data /app/logs \
     && chown -R hopers:hopers /app
 
+# 入口脚本:修正挂载目录属主后降权运行应用
+# 属主修正在容器内完成,宿主机不需要为每个部署单独 chown,
+# docker pull 后直接 docker run 即可用
+COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
+RUN chmod +x /usr/local/bin/entrypoint.sh
+
 # 设置环境变量标识容器环境
 ENV CONTAINER=true
-
-# 切换到非root用户
-USER hopers
 
 # 暴露端口
 EXPOSE 3000
 
+# 入口脚本以 root 启动:只用于修正挂载目录属主,
+# 随后用 setpriv 降权到 hopers 执行应用,应用进程本身不是 root。
+# 不在此处写 USER hopers,否则入口脚本没有权限修正属主。
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
+
 # 启动应用
-CMD ["./hopers"] 
+CMD ["./hopers"]
