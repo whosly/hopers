@@ -77,7 +77,7 @@ pub struct LocalStorageConfig {
 impl Default for LocalStorageConfig {
     fn default() -> Self {
         Self {
-            upload_dir: "uploads".to_string(),
+            upload_dir: ".hopers/uploads".to_string(),
         }
     }
 }
@@ -180,14 +180,14 @@ impl Default for AppConfig {
             storage: StorageConfig {
                 backend: "local".to_string(),
                 local: LocalStorageConfig {
-                    upload_dir: "uploads".to_string(),
+                    upload_dir: ".hopers/uploads".to_string(),
                 },
                 s3: S3StorageConfig::default(),
                 max_file_size: ByteSize::mb(10), // 10MB
             },
             database: DatabaseConfig {
                 database_type: "sqlite".to_string(),
-                connection_string: "sqlite:./data/images.db".to_string(),
+                connection_string: "sqlite:./.hopers/data/images.db".to_string(),
                 max_connections: 20,
                 min_connections: 4,
                 connect_timeout: Duration::seconds(30),
@@ -202,7 +202,7 @@ impl Default for AppConfig {
             },
             cache: CacheConfig {
                 max_age: Duration::days(365), // 1年
-                cache_dir: "cache".to_string(),
+                cache_dir: ".hopers/cache".to_string(),
                 enable_transform_cache: true,
                 max_cache_entries: 1000,
                 max_cache_size: ByteSize::mb(100),         // 100MB
@@ -276,7 +276,7 @@ max_file_size = "10MB"
 # 本地文件系统后端（backend = "local" 时生效）
 [storage.local]
 # 存储根目录
-upload_dir = "uploads"
+upload_dir = ".hopers/uploads"
 
 # S3 兼容对象存储后端（backend = "s3" 时生效）
 [storage.s3]
@@ -317,7 +317,7 @@ max_log_size = "10MB"
 # 静态文件缓存时间
 max_age = "1y"
 # 转换结果缓存目录
-cache_dir = "cache"
+cache_dir = ".hopers/cache"
 # 启用转换结果缓存
 enable_transform_cache = true
 # 缓存最大项目数量
@@ -343,7 +343,7 @@ space_threshold_percent = 0.8
 # 数据库类型: sqlite, postgres, mysql
 database_type = "sqlite"
 # 数据库连接字符串
-connection_string = "sqlite:./data/images.db"
+connection_string = "sqlite:./.hopers/data/images.db"
 # 最大连接数
 max_connections = 20
 # 最小连接数
@@ -356,7 +356,7 @@ idle_timeout = "5m"
 max_lifetime = "30m"
 
 # 数据库连接字符串示例：
-# SQLite: "sqlite:./data/images.db"
+# SQLite: "sqlite:./.hopers/data/images.db"
 # PostgreSQL: "postgres://username:password@localhost:5432/images"
 # MySQL: "mysql://username:password@localhost:3306/images"
 
@@ -1121,7 +1121,7 @@ max_file_size = "10MB"
         let parsed: StorageConfig = settings.get("storage").expect("读取存储段失败");
 
         assert_eq!(parsed.backend, "local");
-        assert_eq!(parsed.local.upload_dir, "uploads");
+        assert_eq!(parsed.local.upload_dir, ".hopers/uploads");
         assert_eq!(parsed.s3.bucket, "");
     }
 }

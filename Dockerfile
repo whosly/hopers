@@ -58,9 +58,9 @@ WORKDIR /app
 COPY --from=builder /app/target/release/hopers /app/hopers
 
 # 创建必要的目录
-# logs 与 cache 都在 compose 里有挂载点,但镜像里也要先建好并授权:
+# 数据目录统一收在 .hopers 下,与 config.toml 的默认相对路径一致
 # 挂载覆盖后目录属主来自宿主机,镜像内的准备只覆盖直接 docker run 的场景
-RUN mkdir -p /app/uploads /app/cache /app/data /app/logs \
+RUN mkdir -p /app/.hopers/uploads /app/.hopers/cache /app/.hopers/data /app/.hopers/logs \
     && chown -R hopers:hopers /app
 
 # 入口脚本:修正挂载目录属主后降权运行应用

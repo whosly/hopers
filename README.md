@@ -74,8 +74,8 @@ flowchart TD
     MySQL[("🐬 MySQL<br/>兼容性数据库")]
     
     %% 文件存储
-    Uploads["📤 原图存储<br/>uploads/目录<br/>SHA256分层"]
-    Cache["⚡ 缓存存储<br/>cache/目录<br/>转换结果"]
+    Uploads["📤 原图存储<br/>.hopers/uploads<br/>SHA256分层"]
+    Cache["⚡ 缓存存储<br/>.hopers/cache<br/>转换结果"]
     
     %% 状态管理
     AppState["🌟 AppState<br/>全局状态管理器"]
@@ -169,7 +169,7 @@ flowchart TD
 |------|------|
 | 数据库主键 | 内容哈希，64 位十六进制 |
 | 对象键 | `<hash[0..2]>/<hash[2..4]>/<hash>.<ext>`，按哈希前 4 位两级分片 |
-| 落盘路径 | 本地后端为 `uploads/<对象键>`；对象存储后端为桶内 `<前缀>/<对象键>` |
+| 落盘路径 | 本地后端为 `.hopers/uploads/<对象键>`；对象存储后端为桶内 `<前缀>/<对象键>` |
 | 扩展名 | 由文件内容嗅探出的真实 MIME 推导，不信任客户端提供的扩展名 |
 | 访问标识 | URL 使用哈希，转换参数以 `@` 追加在哈希之后 |
 | 原始文件名 | 作为元信息存于 `images.original_name` 列，仅用于展示与按文件名搜索，不参与寻址 |
@@ -247,14 +247,18 @@ docker pull crpi-5erijyxypah62cv9.cn-hangzhou.personal.cr.aliyuncs.com/whosly/ho
 
 docker run --pull always -d \
   -p 13000:3000 \
-  -v ./.hopers/uploads:/app/uploads \
-  -v ./.hopers/cache:/app/cache \
-  -v ./.hopers/data:/app/data \
-  -v ./.hopers/logs:/app/logs \
+  -v ./.hopers/uploads:/app/.hopers/uploads \
+  -v ./.hopers/cache:/app/.hopers/cache \
+  -v ./.hopers/data:/app/.hopers/data \
+  -v ./.hopers/logs:/app/.hopers/logs \
   crpi-5erijyxypah62cv9.cn-hangzhou.personal.cr.aliyuncs.com/whosly/hopers:latest
 ```
 
-应用进程以非 root 用户（uid 1000）运行。宿主机的 `uploads`、`cache`、`data`、`logs` 目录若由 root 创建，属主是 `root:root`，容器内的非 root 进程写不进去，会报「创建数据库文件失败: Permission denied」。镜像的入口脚本会在启动时把挂载目录的属主改成 uid 1000，再降权运行应用，因此宿主机不需要为每个部署单独执行 `chown`，`docker pull` 后直接 `docker run` 即可。需要让应用以 root 运行时加 `-e HOPERS_RUN_AS_ROOT=1`。配置通过 `HOPERS_` 前缀的环境变量注入，嵌套项用双下划线分隔（如 `HOPERS_STORAGE__LOCAL__UPLOAD_DIR=/app/uploads`）；单下划线只会形成顶层键，不会命中配置项。敏感值（对象存储密钥、数据库连接串）写在 `.env` 里，由 compose 注入容器。
+数据目录统一收在 `.hopers` 下：`uploads`（原图）、`cache`（转换缓存）、`data`（SQLite 库）、`logs`（日志）。容器内路径与宿主机同名，`.hopers/uploads` 这样的相对路径在两边解析到同一个位置，改配置时不用记两套路径。
+
+应用进程以非 root 用户（uid 1000）运行。宿主机的 `.hopers` 下各目录若由 root 创建，属主是 `root:root`，容器内的非 root 进程写不进去，会报「创建数据库文件失败: Permission denied」。镜像的入口脚本会在启动时把挂载目录的属主改成 uid 1000，再降权运行应用，因此宿主机不需要为每个部署单独执行 `chown`，`docker pull` 后直接 `docker run` 即可。需要让应用以 root 运行时加 `-e HOPERS_RUN_AS_ROOT=1`。配置通过 `HOPERS_` 前缀的环境变量注入，嵌套项用双下划线分隔（如 `HOPERS_STORAGE__LOCAL__UPLOAD_DIR=/app/.hopers/uploads`）；单下划线只会形成顶层键，不会命中配置项。敏感值（对象存储密钥、数据库连接串）写在 `.env` 里，由 compose 注入容器。
+
+宿主机 nginx 做反向代理时，配置模板在 `docker/nginx/hopers.conf`，拷到宿主机 nginx 配置目录后按实际域名与端口改。
 
 ### 自动构建与推送
 

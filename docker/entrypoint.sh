@@ -24,8 +24,10 @@ APP_GID=1000
 #   上传目录、缓存目录、SQLite 数据目录
 # SQLite 的库文件路径含在连接串里,取其所在目录
 # 日志目录默认留空(只输出到控制台),留空时不处理
-upload_dir="${HOPERS_STORAGE__LOCAL__UPLOAD_DIR:-uploads}"
-cache_dir="${HOPERS_CACHE__CACHE_DIR:-cache}"
+# 默认值与 src/config.rs 的默认值一致:统一收在 .hopers 下,
+# 宿主机与容器用同一套相对路径
+upload_dir="${HOPERS_STORAGE__LOCAL__UPLOAD_DIR:-.hopers/uploads}"
+cache_dir="${HOPERS_CACHE__CACHE_DIR:-.hopers/cache}"
 log_dir="${HOPERS_LOGGING__LOG_DIR:-}"
 
 # SQLite 连接串形如 sqlite:./.hopers/data/images.db,取库文件所在目录;

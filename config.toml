@@ -76,7 +76,7 @@ max_log_size = "10MB"
 # 静态文件缓存时间
 max_age = "1y"
 # 转换结果缓存目录
-cache_dir = "cache"
+cache_dir = ".hopers/cache"
 # 启用转换结果缓存
 enable_transform_cache = true
 # 缓存最大项目数量

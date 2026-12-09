@@ -52,6 +52,8 @@ frontend/wxapp/project.private.config.json
 # Cargo.lock 需入库：本项目是二进制应用，lockfile 锁定依赖版本，
 # 保证本地构建与镜像构建得到同一份产物
 # 本地存储与应用数据
+# .hopers 是数据目录的统一根:uploads/cache/data/logs 都在它下面
+.hopers/
 data/
 docker/.data/
 # 本地数据库备份(docker 备份导出)
