@@ -222,12 +222,11 @@ impl Default for AppConfig {
 
 impl AppConfig {
     /// 从配置文件加载配置
+    ///
+    /// 配置来源按优先级从低到高叠加：配置文件 → `.env` 文件 → 进程环境变量。
+    /// 后加的来源覆盖先前的同名项，因此进程环境变量优先级最高。
     pub fn load_from_file(config_path: &str) -> Result<Self, AppError> {
-        let settings = config::Config::builder()
-            .add_source(config::File::with_name(config_path))
-            .add_source(env_source())
-            .build()
-            .map_err(|e| AppError::Internal(format!("配置加载失败: {}", e)))?;
+        let settings = build_settings(config_path, DOTENV_FILE, env_source())?;
 
         settings
             .try_deserialize()
@@ -240,6 +239,10 @@ impl AppConfig {
         let default_config_content = r#"# HOPERS 图床服务配置文件
 # 这是自动生成的默认配置文件，请根据实际需求修改
 # 修改后请重新启动服务使配置生效
+#
+# 配置来源按优先级:进程环境变量 > .env 文件 > 本文件。
+# 同一项在三处都有时取优先级最高的;.env 里没有的项用本文件的值。
+# 敏感值(对象存储密钥、数据库连接串)不要写进本文件,放到 .env 或环境变量里。
 
 # 配置单位说明:
 # 字节大小: 支持 B, KB, MB, GB, TB (如: "10MB", "1GB")
@@ -287,9 +290,9 @@ bucket = ""
 prefix = ""
 # 是否使用路径风格寻址（MinIO 与自建服务需要开启）
 force_path_style = false
-# 访问密钥 ID（不设默认值，缺失即启动失败；建议用环境变量注入）
+# 访问密钥 ID（不设默认值，缺失即启动失败；真实值放在 .env 或环境变量里注入）
 access_key_id = ""
-# 访问密钥（不设默认值，缺失即启动失败；建议用环境变量注入）
+# 访问密钥（不设默认值，缺失即启动失败；真实值放在 .env 或环境变量里注入）
 secret_access_key = ""
 
 # ========================================
@@ -375,10 +378,11 @@ enable_admin = true
     }
 
     /// 从环境变量加载配置
+    ///
+    /// 容器内没有配置文件时走这条路径，`.env` 文件同样参与叠加，
+    /// 优先级低于进程环境变量。
     pub fn load_from_env_only() -> Result<Self, AppError> {
-        let settings = config::Config::builder()
-            .add_source(env_source())
-            .build()
+        let settings = build_settings("", DOTENV_FILE, env_source())
             .map_err(|e| AppError::Internal(format!("环境变量配置加载失败: {}", e)))?;
 
         // 尝试从环境变量解析，如果失败则使用默认配置
@@ -495,6 +499,85 @@ fn env_source() -> config::Environment {
     config::Environment::with_prefix("HOPERS")
         .prefix_separator("_")
         .separator("__")
+}
+
+/// `.env` 文件名
+///
+/// 只在程序所在的工作目录下查找，与 `config.toml` 的查找方式一致。
+const DOTENV_FILE: &str = ".env";
+
+/// 按优先级叠加配置来源
+///
+/// 顺序为配置文件 → `.env` 文件 → 环境变量，后加的来源覆盖先前的同名项：
+/// 同一个键三处都有时取环境变量，其次 `.env`，最后配置文件。
+///
+/// `config_path` 为空时跳过配置文件，用于容器内没有配置文件的情况。
+fn build_settings(
+    config_path: &str,
+    dotenv_path: &str,
+    env: config::Environment,
+) -> Result<config::Config, AppError> {
+    let mut builder = config::Config::builder();
+
+    if !config_path.is_empty() {
+        builder = builder.add_source(config::File::with_name(config_path));
+    }
+
+    // .env 文件不存在时跳过：它只承载敏感配置，不存在属于正常情况
+    if let Some(source) = dotenv_source(dotenv_path)? {
+        builder = builder.add_source(source);
+    }
+
+    builder
+        .add_source(env)
+        .build()
+        .map_err(|e| AppError::Internal(format!("配置加载失败: {}", e)))
+}
+
+/// 把 `.env` 文件解析成配置源
+///
+/// 键名沿用与进程环境变量相同的约定（前缀 `HOPERS_`，嵌套项双下划线分隔），
+/// 所以同一份 `.env` 既能被本进程读取，也能直接交给 docker-compose 的
+/// `env_file` 或 `docker run --env-file`。
+///
+/// 这里用 `Environment::source` 传入键值表而不是写入进程环境：
+/// 写入会覆盖同名环境变量，且让「哪个来源提供了这个值」无法分辨。
+///
+/// 文件不存在返回 `Ok(None)`（`.env` 只承载敏感配置，缺失属于正常情况）；
+/// 解析失败返回错误，避免静默忽略写错的键名。
+fn dotenv_source(path: &str) -> Result<Option<config::Environment>, AppError> {
+    let mut values = config::Map::new();
+
+    let iter = match dotenvy::from_path_iter(path) {
+        Ok(iter) => iter,
+        Err(dotenvy::Error::Io(err)) if err.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(None);
+        }
+        Err(err) => {
+            return Err(AppError::Internal(format!("读取 {} 失败: {}", path, err)));
+        }
+    };
+
+    for entry in iter {
+        match entry {
+            Ok((key, value)) => {
+                values.insert(key, value);
+            }
+            Err(err) => {
+                return Err(AppError::Internal(format!("解析 {} 失败: {}", path, err)));
+            }
+        }
+    }
+
+    Ok(Some(
+        config::Environment::with_prefix("HOPERS")
+            .prefix_separator("_")
+            .separator("__")
+            // 空值视为未设置：模板里的凭据项默认留空，
+            // 若空值也参与覆盖，复制模板到 .env 会把 config.toml 里的值清空
+            .ignore_empty(true)
+            .source(Some(values)),
+    ))
 }
 
 /// 记录运行时使用的配置文件路径
@@ -633,6 +716,259 @@ port = 3000
 [cache]
 enable_transform_cache = true
 "#;
+
+    /// 为每个用例准备独立的临时目录
+    fn temp_dir(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("hopers-config-{name}"));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("创建临时目录失败");
+        dir
+    }
+
+    /// 写一个配置文件，返回去掉扩展名的路径前缀（config crate 按此约定查找）
+    fn write_config(dir: &std::path::Path, content: &str) -> String {
+        let path = dir.join("config.toml");
+        std::fs::write(&path, content).expect("写入配置文件失败");
+        path.to_string_lossy().into_owned()
+    }
+
+    /// 写一个 `.env` 文件，返回其路径
+    fn write_dotenv(dir: &std::path::Path, content: &str) -> String {
+        let path = dir.join(".env");
+        std::fs::write(&path, content).expect("写入 .env 失败");
+        path.to_string_lossy().into_owned()
+    }
+
+    /// 构造一个不带任何环境变量的来源，避免受运行测试的进程环境影响
+    fn empty_env_source() -> config::Environment {
+        config::Environment::with_prefix("HOPERS")
+            .prefix_separator("_")
+            .separator("__")
+            .source(Some(config::Map::new()))
+    }
+
+    /// 按段取出配置值
+    ///
+    /// `AppConfig` 的每个字段都是必填，测试片段凑不齐整份配置，
+    /// 因此只反序列化关心的那一段。
+    fn section<T: serde::de::DeserializeOwned>(settings: &config::Config, path: &str) -> T {
+        settings
+            .get(path)
+            .unwrap_or_else(|e| panic!("读取 {} 段失败: {}", path, e))
+    }
+
+    /// 只含断言所需字段的服务器段
+    #[derive(Debug, serde::Deserialize)]
+    struct ServerProbe {
+        port: u16,
+        #[serde(default)]
+        enable_cors: Option<bool>,
+        #[serde(default)]
+        request_timeout: Option<Duration>,
+    }
+
+    /// 只含断言所需字段的 S3 段
+    #[derive(Debug, serde::Deserialize)]
+    struct S3Probe {
+        #[serde(default)]
+        access_key_id: String,
+        #[serde(default)]
+        secret_access_key: String,
+    }
+
+    /// 只含断言所需字段的存储段
+    #[derive(Debug, serde::Deserialize)]
+    struct StorageProbe {
+        max_file_size: ByteSize,
+    }
+
+    /// 只含断言所需字段的站点段
+    #[derive(Debug, serde::Deserialize)]
+    struct SiteProbe {
+        enable_docs: bool,
+    }
+
+    /// 只含断言所需字段的缓存段
+    #[derive(Debug, serde::Deserialize)]
+    struct CacheProbe {
+        max_age: Duration,
+        heat_decay_factor: f64,
+    }
+
+    /// `.env` 中的键覆盖配置文件里的同名项
+    #[test]
+    fn dotenv_overrides_config_file() {
+        let dir = temp_dir("dotenv-overrides");
+        let config_path = write_config(
+            &dir,
+            r#"
+[server]
+port = 3000
+
+[storage.s3]
+access_key_id = "from-config"
+"#,
+        );
+        let dotenv_path = write_dotenv(
+            &dir,
+            "HOPERS_SERVER__PORT=8080\nHOPERS_STORAGE__S3__ACCESS_KEY_ID=from-dotenv\n",
+        );
+
+        let settings =
+            build_settings(&config_path, &dotenv_path, empty_env_source()).expect("配置加载失败");
+
+        let server: ServerProbe = section(&settings, "server");
+        let s3: S3Probe = section(&settings, "storage.s3");
+        assert_eq!(server.port, 8080);
+        assert_eq!(s3.access_key_id, "from-dotenv");
+    }
+
+    /// `.env` 里没有的键沿用配置文件里的值
+    #[test]
+    fn falls_back_to_config_file_for_keys_absent_in_dotenv() {
+        let dir = temp_dir("dotenv-fallback");
+        let config_path = write_config(
+            &dir,
+            r#"
+[server]
+port = 3000
+
+[storage.s3]
+access_key_id = "from-config"
+secret_access_key = "secret-from-config"
+"#,
+        );
+        let dotenv_path = write_dotenv(&dir, "HOPERS_STORAGE__S3__ACCESS_KEY_ID=from-dotenv\n");
+
+        let settings =
+            build_settings(&config_path, &dotenv_path, empty_env_source()).expect("配置加载失败");
+
+        let server: ServerProbe = section(&settings, "server");
+        let s3: S3Probe = section(&settings, "storage.s3");
+        // .env 覆盖的项取 .env 的值
+        assert_eq!(s3.access_key_id, "from-dotenv");
+        // .env 未覆盖的项沿用配置文件
+        assert_eq!(s3.secret_access_key, "secret-from-config");
+        assert_eq!(server.port, 3000);
+    }
+
+    /// `.env` 里的空值视为未设置，不覆盖配置文件里的值
+    #[test]
+    fn treats_empty_dotenv_value_as_unset() {
+        let dir = temp_dir("dotenv-empty");
+        let config_path = write_config(
+            &dir,
+            r#"
+[storage.s3]
+access_key_id = "from-config"
+"#,
+        );
+        let dotenv_path = write_dotenv(&dir, "HOPERS_STORAGE__S3__ACCESS_KEY_ID=\n");
+
+        let settings =
+            build_settings(&config_path, &dotenv_path, empty_env_source()).expect("配置加载失败");
+
+        let s3: S3Probe = section(&settings, "storage.s3");
+        assert_eq!(s3.access_key_id, "from-config");
+    }
+
+    /// 进程环境变量优先于 `.env`
+    #[test]
+    fn env_variable_takes_precedence_over_dotenv() {
+        let dir = temp_dir("dotenv-env-priority");
+        let config_path = write_config(
+            &dir,
+            r#"
+[server]
+port = 3000
+"#,
+        );
+        let dotenv_path = write_dotenv(&dir, "HOPERS_SERVER__PORT=8080\n");
+
+        // 用指定的键值表模拟进程环境变量
+        let mut env_values = config::Map::new();
+        env_values.insert("HOPERS_SERVER__PORT".to_string(), "9090".to_string());
+        let env = config::Environment::with_prefix("HOPERS")
+            .prefix_separator("_")
+            .separator("__")
+            .source(Some(env_values));
+
+        let settings = build_settings(&config_path, &dotenv_path, env).expect("配置加载失败");
+
+        let server: ServerProbe = section(&settings, "server");
+        assert_eq!(server.port, 9090);
+    }
+
+    /// `.env` 文件不存在时不影响加载
+    #[test]
+    fn missing_dotenv_file_is_ignored() {
+        let dir = temp_dir("dotenv-missing");
+        let config_path = write_config(
+            &dir,
+            r#"
+[server]
+port = 3000
+"#,
+        );
+        let missing = dir.join("no-such.env").to_string_lossy().into_owned();
+
+        let settings =
+            build_settings(&config_path, &missing, empty_env_source()).expect("配置加载失败");
+
+        let server: ServerProbe = section(&settings, "server");
+        assert_eq!(server.port, 3000);
+    }
+
+    /// `.env` 里的布尔值与数值按配置结构反序列化
+    #[test]
+    fn parses_typed_values_from_dotenv() {
+        let dir = temp_dir("dotenv-typed");
+        let config_path = write_config(
+            &dir,
+            r#"
+[server]
+port = 3000
+enable_cors = true
+request_timeout = "1m"
+
+[site]
+enable_docs = true
+
+[storage]
+max_file_size = "10MB"
+
+[cache]
+max_age = "1y"
+heat_decay_factor = 0.98
+"#,
+        );
+        let dotenv_path = write_dotenv(
+            &dir,
+            "HOPERS_SERVER__PORT=8080\n\
+             HOPERS_SERVER__ENABLE_CORS=false\n\
+             HOPERS_SERVER__REQUEST_TIMEOUT=30s\n\
+             HOPERS_SITE__ENABLE_DOCS=false\n\
+             HOPERS_STORAGE__MAX_FILE_SIZE=20MB\n\
+             HOPERS_CACHE__MAX_AGE=7d\n\
+             HOPERS_CACHE__HEAT_DECAY_FACTOR=0.5\n",
+        );
+
+        let settings =
+            build_settings(&config_path, &dotenv_path, empty_env_source()).expect("配置加载失败");
+
+        let server: ServerProbe = section(&settings, "server");
+        let site: SiteProbe = section(&settings, "site");
+        let storage: StorageProbe = section(&settings, "storage");
+        let cache: CacheProbe = section(&settings, "cache");
+
+        assert_eq!(server.port, 8080);
+        assert_eq!(server.enable_cors, Some(false));
+        assert_eq!(server.request_timeout.map(|d| d.as_seconds()), Some(30));
+        assert!(!site.enable_docs);
+        assert_eq!(storage.max_file_size.as_bytes(), 20 * 1024 * 1024);
+        assert_eq!(cache.max_age.as_seconds(), 7 * 24 * 3600);
+        assert!((cache.heat_decay_factor - 0.5).abs() < f64::EPSILON);
+    }
 
     #[test]
     fn creates_site_section_when_missing() {

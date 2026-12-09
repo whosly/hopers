@@ -252,7 +252,7 @@ docker run --rm --pull always -d \
   whosly/hopers:latest
 ```
 
-容器以非 root 用户（uid 1000）运行，宿主机上的 `uploads`、`cache`、`data`、`logs` 目录需要对该用户可写，否则容器内落盘会失败。`deploy.sh` 会在 Linux 上以 root 运行时自动调整属主。配置通过 `HOPERS_` 前缀的环境变量注入，嵌套项用双下划线分隔（如 `HOPERS_STORAGE__LOCAL__UPLOAD_DIR=/app/uploads`）；单下划线只会形成顶层键，不会命中配置项。
+容器以非 root 用户（uid 1000）运行，宿主机上的 `uploads`、`cache`、`data`、`logs` 目录需要对该用户可写，否则容器内落盘会失败。`deploy.sh` 会在 Linux 上以 root 运行时自动调整属主。配置通过 `HOPERS_` 前缀的环境变量注入，嵌套项用双下划线分隔（如 `HOPERS_STORAGE__LOCAL__UPLOAD_DIR=/app/uploads`）；单下划线只会形成顶层键，不会命中配置项。敏感值（对象存储密钥、数据库连接串）写在 `.env` 里，由 compose 注入容器。
 
 ### 自动构建与推送
 
@@ -361,7 +361,15 @@ curl -F "file=@image.jpg" -F "folder_id=1" http://localhost:3000/upload
 
 首次运行时会自动创建 `config.toml` 配置文件，包含所有配置项的详细说明。修改配置后重启服务即可生效（站点入口两个开关除外，保存即生效）。
 
-也可以通过环境变量覆盖配置，格式为 `HOPERS_` 前缀；嵌套项用双下划线分隔：
+配置有三个来源，同一个键在三处都有时取优先级最高的：
+
+| 优先级 | 来源 | 用途 |
+|---|---|---|
+| 最高 | 进程环境变量 | 容器编排注入、临时覆盖 |
+| 中 | `.env` 文件 | 存放凭据密钥等敏感值，不进版本库 |
+| 最低 | `config.toml` | 常规配置与默认值 |
+
+键名在环境变量与 `.env` 里通用，格式为 `HOPERS_` 前缀，嵌套项用双下划线分隔：
 
 ```bash
 export HOPERS_SERVER__PORT=8080
@@ -370,7 +378,17 @@ export HOPERS_STORAGE__S3__ACCESS_KEY_ID=...
 export HOPERS_STORAGE__S3__SECRET_ACCESS_KEY=...
 ```
 
-对象存储的密钥不写默认值，缺失即启动失败；真实值建议通过环境变量注入，不落进配置文件。
+`.env` 文件在程序的工作目录下查找，键名与上面一致，因此同一份文件既能交给本进程读取，也能直接用于 `docker-compose` 的 `env_file` 或 `docker run --env-file`。复制 `.env.example` 为 `.env` 后填入真实值：
+
+```bash
+cp .env.example .env
+```
+
+`.env` 已被 `.gitignore` 排除，不会进版本库；`.env.example` 是模板，入库供他人复制。模板与真实文件保持同构：增删配置项先改模板再同步真实文件。`.env` 里留空的键视为未设置，仍取 `config.toml` 里的值。
+
+对象存储的密钥不写默认值，缺失即启动失败；真实值只放 `.env` 或环境变量，不落进配置文件。
+
+用 docker compose 部署时，`.env` 里的值会注入容器；compose 文件里的默认值形如 `${HOPERS_SERVER__PORT:-3000}`，`.env` 中有对应键时以 `.env` 为准。
 
 ## 站点入口开关
 
