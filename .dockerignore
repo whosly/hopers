@@ -1,7 +1,6 @@
 # Rust构建产物
 target/
 */target/
-Cargo.lock
 
 # 敏感信息严禁进入构建上下文
 .env

@@ -14,11 +14,15 @@ RUN apt-get update && apt-get install -y \
 WORKDIR /app
 
 # 复制项目文件
-COPY Cargo.toml ./
+# prototypes/ 是编译期输入：页面资源通过 include_str! 内嵌进二进制，
+# 缺少它编译会直接失败
+COPY Cargo.toml Cargo.lock ./
 COPY src/ ./src/
+COPY prototypes/ ./prototypes/
 
 # 构建应用程序（Release模式）
-RUN cargo build --release
+# --locked 保证依赖版本与 Cargo.lock 一致，避免每次构建拉取到不同版本
+RUN cargo build --release --locked
 
 # 第二阶段：运行环境
 FROM debian:bookworm-slim AS runtime

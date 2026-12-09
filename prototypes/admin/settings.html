@@ -120,12 +120,18 @@
       <section class="panel">
         <div class="panel-head">
           <h2>存储配置</h2>
-          <span class="sub">上传目录与文件体积限制</span>
+          <span class="sub">存储后端与文件体积限制</span>
         </div>
         <div class="panel-body">
           <dl class="kv" id="cfg-storage">
-            <dt>上传目录</dt><dd>—</dd>
+            <dt>存储后端</dt><dd>—</dd>
           </dl>
+          <p class="muted" style="font-size:12.5px;line-height:1.7;margin-top:14px">
+            存储后端由配置文件 <code class="mono" style="color:var(--brand-cyan)">config.toml</code>
+            的 <code class="mono" style="color:var(--brand-cyan)">[storage]</code> 段决定，
+            支持本地文件系统与 S3 兼容对象存储（阿里云 OSS、MinIO、AWS S3）。
+            切换后端需要重启服务生效；访问密钥等敏感信息不在此展示。
+          </p>
         </div>
       </section>
 
@@ -240,6 +246,28 @@ function fill(hostId, rows) {
     });
 }
 
+/**
+ * 存储后端参数
+ *
+ * 本地与对象存储的参数不同，按实际生效的后端展示对应条目，
+ * 避免出现「本地目录」这类对对象存储无意义的字段。
+ */
+function storageFields(storage) {
+    if (storage.backend === "s3") {
+        const s3 = storage.s3 || {};
+        return [
+            ["Endpoint", s3.endpoint || "—"],
+            ["区域", s3.region || "—"],
+            ["桶", s3.bucket || "—"],
+            ["对象前缀", s3.prefix || "（无）"],
+            ["寻址方式", s3.force_path_style ? "路径风格（path-style）" : "虚拟主机风格（virtual-hosted）"],
+        ];
+    }
+
+    const local = storage.local || {};
+    return [["存储根目录", local.upload_dir || storage.upload_dir || "—"]];
+}
+
 function render() {
     const sys = state.system;
     if (!sys) return;
@@ -262,7 +290,8 @@ function render() {
     ]);
 
     fill("cfg-storage", [
-        ["上传目录", storage.upload_dir || "—"],
+        ["存储后端", storage.backend === "s3" ? "S3 兼容对象存储" : "本地文件系统"],
+        ...storageFields(storage),
         ["单文件上限", fmt.bytes(storage.max_file_size)],
         ["已用图片数", state.stats ? fmt.num(state.stats.total_count) : "—"],
         ["原图总体积", state.stats ? fmt.bytes(state.stats.total_size) : "—"],

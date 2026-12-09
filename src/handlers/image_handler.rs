@@ -90,7 +90,13 @@ pub async fn upload_image(
     info!("开始保存图片: {}字节", data.len());
 
     // 保存图片（后端会自动检测真实文件类型）
-    let image_info = ImageService::save_image(app_state.db_pool(), &data, original_name).await?;
+    let image_info = ImageService::save_image(
+        app_state.db_pool(),
+        app_state.storage(),
+        &data,
+        original_name,
+    )
+    .await?;
 
     // 若指定了文件夹，建立归属关联
     if let Some(fid) = folder_id {
@@ -145,7 +151,8 @@ pub async fn get_image(
     };
 
     // 读取原始图片文件与元信息（单次查询，避免重复访问数据库）
-    let (image_info, image_data) = ImageService::load_image(app_state.db_pool(), hash).await?;
+    let (image_info, image_data) =
+        ImageService::load_image(app_state.db_pool(), app_state.storage(), hash).await?;
 
     let config = AppConfig::get();
 
@@ -448,7 +455,7 @@ pub async fn delete_image(
 ) -> Result<impl IntoResponse, AppError> {
     info!("收到删除图片请求: {}", sanitize_log_text(&identifier));
 
-    ImageService::delete_image(app_state.db_pool(), &identifier).await?;
+    ImageService::delete_image(app_state.db_pool(), app_state.storage(), &identifier).await?;
 
     // 清理文件夹归属，避免留下指向已删除图片的悬空关联
     {

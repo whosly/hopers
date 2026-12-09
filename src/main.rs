@@ -11,6 +11,7 @@ mod repositories;
 mod routes;
 mod server;
 mod services;
+mod storage;
 mod utils;
 
 use server::run_server;

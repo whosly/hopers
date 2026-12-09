@@ -307,14 +307,23 @@ build_target() {
     
     echo -e "${BLUE}🔨 构建 $platform ($target)...${NC}"
     
-    # 设置环境变量
-    export RUSTFLAGS="-C target-cpu=native"
-    
+    # 交叉编译不能使用 target-cpu=native：native 解析成宿主 CPU，
+    # 与目标架构不兼容时编译直接失败（实测报 "64-bit code requested on a
+    # subtarget that doesn't support it"）。统一用 generic 基线，
+    # 产物可在同架构的所有机器上运行。
+    export RUSTFLAGS="-C target-cpu=generic"
+
     # 特殊配置和依赖检查
     case $target in
         *windows*)
-            if ! command -v x86_64-w64-mingw32-gcc &> /dev/null; then
-                echo -e "${YELLOW}⚠️  跳过 $platform: 缺少 mingw-w64${NC}"
+            # x86_64 与 i686 需要各自的 mingw 链接器，缺哪个就跳过哪个
+            if [[ $target == x86_64* ]]; then
+                local linker=x86_64-w64-mingw32-gcc
+            else
+                local linker=i686-w64-mingw32-gcc
+            fi
+            if ! command -v "$linker" &> /dev/null; then
+                echo -e "${YELLOW}⚠️  跳过 $platform: 缺少 $linker${NC}"
                 ((SKIPPED_COUNT++))
                 return 1
             fi

@@ -50,12 +50,65 @@ pub struct ServerConfig {
 }
 
 /// 存储配置
+///
+/// 后端类型由 `backend` 决定，业务代码只依赖抽象接口，
+/// 具体实现与参数见各后端自己的配置段。
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct StorageConfig {
-    /// 上传目录
-    pub upload_dir: String,
+    /// 存储后端类型 (local, s3)
+    pub backend: String,
+    /// 本地文件系统后端配置
+    #[serde(default)]
+    pub local: LocalStorageConfig,
+    /// S3 兼容对象存储后端配置
+    #[serde(default)]
+    pub s3: S3StorageConfig,
     /// 最大文件大小
     pub max_file_size: ByteSize,
+}
+
+/// 本地文件系统存储后端配置
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct LocalStorageConfig {
+    /// 存储根目录
+    pub upload_dir: String,
+}
+
+impl Default for LocalStorageConfig {
+    fn default() -> Self {
+        Self {
+            upload_dir: "uploads".to_string(),
+        }
+    }
+}
+
+/// S3 兼容对象存储后端配置
+///
+/// 兼容阿里云 OSS、MinIO、AWS S3 等服务：
+/// 通过 endpoint 与寻址风格适配不同的 addressing 规则。
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+pub struct S3StorageConfig {
+    /// 服务地址，留空则使用 AWS 默认地址
+    #[serde(default)]
+    pub endpoint: String,
+    /// 区域
+    #[serde(default)]
+    pub region: String,
+    /// 桶名
+    #[serde(default)]
+    pub bucket: String,
+    /// 对象键前缀，多个部署共用桶时用于隔离
+    #[serde(default)]
+    pub prefix: String,
+    /// 是否使用路径风格寻址（MinIO 与自建服务需要开启）
+    #[serde(default)]
+    pub force_path_style: bool,
+    /// 访问密钥 ID
+    #[serde(default)]
+    pub access_key_id: String,
+    /// 访问密钥
+    #[serde(default)]
+    pub secret_access_key: String,
 }
 
 /// 数据库配置
@@ -125,7 +178,11 @@ impl Default for AppConfig {
                 request_timeout: Duration::seconds(60),
             },
             storage: StorageConfig {
-                upload_dir: "uploads".to_string(),
+                backend: "local".to_string(),
+                local: LocalStorageConfig {
+                    upload_dir: "uploads".to_string(),
+                },
+                s3: S3StorageConfig::default(),
                 max_file_size: ByteSize::mb(10), // 10MB
             },
             database: DatabaseConfig {
@@ -208,10 +265,32 @@ request_timeout = "1m"
 # ========================================
 
 [storage]
-# 上传文件存储目录
-upload_dir = "uploads"
+# 存储后端: local（本地文件系统）, s3（S3 兼容对象存储：阿里云 OSS / MinIO / AWS S3）
+backend = "local"
 # 最大文件大小
 max_file_size = "10MB"
+
+# 本地文件系统后端（backend = "local" 时生效）
+[storage.local]
+# 存储根目录
+upload_dir = "uploads"
+
+# S3 兼容对象存储后端（backend = "s3" 时生效）
+[storage.s3]
+# 服务地址，留空则使用 AWS 默认地址
+endpoint = ""
+# 区域
+region = ""
+# 桶名
+bucket = ""
+# 对象键前缀，多个部署共用桶时用于隔离
+prefix = ""
+# 是否使用路径风格寻址（MinIO 与自建服务需要开启）
+force_path_style = false
+# 访问密钥 ID（不设默认值，缺失即启动失败；建议用环境变量注入）
+access_key_id = ""
+# 访问密钥（不设默认值，缺失即启动失败；建议用环境变量注入）
+secret_access_key = ""
 
 # ========================================
 # 日志配置  
@@ -399,11 +478,6 @@ enable_admin = true
     /// 获取服务器监听地址
     pub fn server_address(&self) -> String {
         format!("{}:{}", self.server.host, self.server.port)
-    }
-
-    /// 获取上传目录路径
-    pub fn upload_dir_path(&self) -> PathBuf {
-        PathBuf::from(&self.storage.upload_dir)
     }
 
     /// 获取缓存控制头
@@ -620,5 +694,65 @@ max_age = \"1y\"
         );
         assert_eq!(parse_config_key("# 只有注释\n"), None);
         assert_eq!(parse_config_key("[site]\n"), None);
+    }
+
+    /// 存储配置分成三段，`[storage.local]` 与 `[storage.s3]` 各自独立，
+    /// 解析时不能把一段的键混进另一段。
+    #[test]
+    fn parses_split_storage_sections() {
+        let toml = r#"
+[storage]
+backend = "s3"
+max_file_size = "20MB"
+
+[storage.local]
+upload_dir = "data/uploads"
+
+[storage.s3]
+endpoint = "http://127.0.0.1:9000"
+region = "us-east-1"
+bucket = "images"
+prefix = "hopers"
+force_path_style = true
+access_key_id = "akid"
+secret_access_key = "secret"
+"#;
+
+        let settings = config::Config::builder()
+            .add_source(config::File::from_str(toml, config::FileFormat::Toml))
+            .build()
+            .expect("配置解析失败");
+
+        let parsed: StorageConfig = settings.get("storage").expect("读取存储段失败");
+
+        assert_eq!(parsed.backend, "s3");
+        assert_eq!(parsed.local.upload_dir, "data/uploads");
+        assert_eq!(parsed.s3.endpoint, "http://127.0.0.1:9000");
+        assert_eq!(parsed.s3.bucket, "images");
+        assert_eq!(parsed.s3.prefix, "hopers");
+        assert!(parsed.s3.force_path_style);
+        assert_eq!(parsed.max_file_size.as_bytes(), 20 * 1024 * 1024);
+    }
+
+    /// 缺少存储后端配置时用默认值兜底，
+    /// 保证旧配置文件在新增分段后仍能启动。
+    #[test]
+    fn falls_back_to_default_storage_sections() {
+        let toml = r#"
+[storage]
+backend = "local"
+max_file_size = "10MB"
+"#;
+
+        let settings = config::Config::builder()
+            .add_source(config::File::from_str(toml, config::FileFormat::Toml))
+            .build()
+            .expect("配置解析失败");
+
+        let parsed: StorageConfig = settings.get("storage").expect("读取存储段失败");
+
+        assert_eq!(parsed.backend, "local");
+        assert_eq!(parsed.local.upload_dir, "uploads");
+        assert_eq!(parsed.s3.bucket, "");
     }
 }

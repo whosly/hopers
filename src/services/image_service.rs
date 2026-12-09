@@ -1,16 +1,11 @@
 use chrono::Utc;
 use sha2::{Digest, Sha256};
-use std::path::PathBuf;
-use tokio::fs::File;
-use tokio::io::AsyncWriteExt;
 
 use crate::database::DatabasePool;
 use crate::models::{ImageInfo, ImageQuery, ImageStats};
 use crate::repositories::{ImageRepository, ImageRepositoryTrait};
-use crate::utils::{
-    AppError, detect_file_type, ensure_image_dir, ensure_upload_dir, get_extension_from_mime,
-    get_file_path, validate_file_size,
-};
+use crate::storage::backend::SharedStorage;
+use crate::utils::{AppError, detect_file_type, get_extension_from_mime, validate_file_size};
 
 /// 图片服务结构体
 pub struct ImageService;
@@ -23,24 +18,31 @@ impl ImageService {
         format!("{:x}", hasher.finalize())
     }
 
-    /// 计算图片在上传目录中的相对路径
+    /// 计算图片在存储中的对象键
     ///
-    /// 使用哈希值前 4 位做两级分片，避免单个目录下堆积过多文件：
+    /// 使用哈希值前 4 位做两级分片，避免单个前缀下堆积过多对象：
     /// `<hash[0..2]>/<hash[2..4]>/<hash>.<ext>`
-    fn relative_path_for(image_info: &ImageInfo) -> PathBuf {
+    ///
+    /// 键的形态与存储后端无关：本地后端把它映射为目录下的文件，
+    /// 对象存储后端把它映射为桶内对象键。
+    fn storage_key_for(image_info: &ImageInfo) -> String {
         let hash = &image_info.hash;
-        PathBuf::from(&hash[0..2])
-            .join(&hash[2..4])
-            .join(image_info.stored_name())
+        format!(
+            "{}/{}/{}",
+            &hash[0..2],
+            &hash[2..4],
+            image_info.stored_name()
+        )
     }
 
     /// 保存上传的图片文件
     ///
     /// `original_name` 为上传时的原始文件名，仅作为元信息落库；
-    /// 文件在磁盘上仍按内容哈希寻址，重复上传同一份内容会命中去重，
+    /// 文件在存储中仍按内容哈希寻址，重复上传同一份内容会命中去重，
     /// 此时保留首次记录的原始文件名。
     pub async fn save_image(
         pool: &DatabasePool,
+        storage: &SharedStorage,
         data: &[u8],
         original_name: Option<String>,
     ) -> Result<ImageInfo, AppError> {
@@ -65,9 +67,6 @@ impl ImageService {
             return Ok(existing_image);
         }
 
-        // 确保基础上传目录存在
-        ensure_upload_dir().await?;
-
         // 根据真实MIME类型生成文件扩展名
         let extension = get_extension_from_mime(&mime_type)?;
 
@@ -83,19 +82,11 @@ impl ImageService {
             access_count: 0,
         };
 
-        // 计算文件路径
-        let relative_path = Self::relative_path_for(&image_info);
+        // 计算存储对象键
+        let storage_key = Self::storage_key_for(&image_info);
 
-        // 确保存储目录结构存在
-        ensure_image_dir(&relative_path).await?;
-
-        // 获取文件完整路径
-        let file_path = get_file_path(&relative_path);
-
-        // 写入文件
-        let mut file = File::create(&file_path).await?;
-        file.write_all(data).await?;
-        file.sync_all().await?;
+        // 写入存储
+        storage.put(&storage_key, data).await?;
 
         // 保存到数据库
         image_repo.insert(&image_info).await?;
@@ -126,6 +117,7 @@ impl ImageService {
     /// 此方法只查询一次数据库，避免重复访问数据库。
     pub async fn load_image(
         pool: &DatabasePool,
+        storage: &SharedStorage,
         identifier: &str,
     ) -> Result<(ImageInfo, Vec<u8>), AppError> {
         let image_info = Self::get_image_info(pool, identifier)
@@ -137,15 +129,17 @@ impl ImageService {
         let image_repo = ImageRepository::new(connection);
         let _ = image_repo.update_access(identifier).await;
 
-        // 构建文件路径
-        let file_path = get_file_path(&Self::relative_path_for(&image_info));
-
-        let data = tokio::fs::read(&file_path).await?;
+        // 从存储读取内容
+        let data = storage.get(&Self::storage_key_for(&image_info)).await?;
         Ok((image_info, data))
     }
 
     /// 删除图片文件
-    pub async fn delete_image(pool: &DatabasePool, identifier: &str) -> Result<(), AppError> {
+    pub async fn delete_image(
+        pool: &DatabasePool,
+        storage: &SharedStorage,
+        identifier: &str,
+    ) -> Result<(), AppError> {
         // 获取图片信息
         let image_info = Self::get_image_info(pool, identifier)
             .await?
@@ -156,10 +150,8 @@ impl ImageService {
         let image_repo = ImageRepository::new(connection);
         image_repo.delete_by_hash(identifier).await?;
 
-        // 删除文件
-        let file_path = get_file_path(&Self::relative_path_for(&image_info));
-
-        tokio::fs::remove_file(&file_path).await?;
+        // 从存储删除对象
+        storage.delete(&Self::storage_key_for(&image_info)).await?;
 
         Ok(())
     }

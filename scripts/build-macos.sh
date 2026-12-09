@@ -1,6 +1,10 @@
 #!/bin/bash
+#
+# macOS 原生构建脚本（同时产出 Intel 与 Apple Silicon 两个版本）
 
-echo "🍎 HOPERS macOS 原生构建脚本"
+set -euo pipefail
+
+echo "HOPERS macOS 原生构建脚本"
 echo "========================="
 
 # 颜色定义
@@ -61,8 +65,12 @@ build_target() {
         rustup target add "$target"
     fi
     
-    # 设置环境变量
-    export RUSTFLAGS="-C target-cpu=native"
+    # 交叉编译不能使用 target-cpu=native：native 解析成宿主 CPU
+    # （Apple Silicon 上是 apple-m2），与目标架构不兼容时编译直接失败
+    # （实测报 "64-bit code requested on a subtarget that doesn't support it"）。
+    # 这里统一用 generic 基线，等同于不指定 target-cpu 时的默认行为，
+    # 产物可在同架构的所有机器上运行。
+    export RUSTFLAGS="-C target-cpu=generic"
     
     # 构建
     local build_log=$(mktemp)

@@ -4,6 +4,7 @@ use tracing::{error, info};
 
 use crate::config::AppConfig;
 use crate::database::{DatabasePool, MigrationManager};
+use crate::storage::SharedStorage;
 use crate::utils::AppError;
 
 /// 站点入口开关
@@ -63,6 +64,8 @@ pub struct AppState {
     config: Arc<AppConfig>,
     /// 站点入口开关
     site: Arc<SiteSwitches>,
+    /// 存储后端
+    storage: SharedStorage,
 }
 
 impl AppState {
@@ -91,18 +94,32 @@ impl AppState {
         // 站点入口开关
         let site = Arc::new(SiteSwitches::from_config(&config));
 
+        // 存储后端：按配置装配，初始化失败即启动失败
+        let storage = crate::storage::backend::build(&config.storage)?;
+        storage
+            .initialize()
+            .await
+            .map_err(|e| AppError::Internal(format!("初始化存储后端失败: {e}")))?;
+        info!("存储后端已就绪: {}", storage.storage_type());
+
         info!("应用状态初始化完成");
 
         Ok(Self {
             db_pool,
             config,
             site,
+            storage,
         })
     }
 
     /// 获取数据库连接池
     pub fn db_pool(&self) -> &DatabasePool {
         &self.db_pool
+    }
+
+    /// 获取存储后端
+    pub fn storage(&self) -> &SharedStorage {
+        &self.storage
     }
 
     /// 获取应用配置

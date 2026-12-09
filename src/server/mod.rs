@@ -7,7 +7,6 @@ use crate::config::AppConfig;
 use crate::logging;
 use crate::routes::create_routes;
 use crate::services;
-use crate::utils;
 
 /// 启动缓存清理任务
 pub fn start_cache_cleanup_task(app_state: AppState, config: &AppConfig) -> Option<JoinHandle<()>> {
@@ -94,12 +93,6 @@ pub async fn run_server() -> Result<(), Box<dyn std::error::Error>> {
 
     info!("启动图床服务...");
     info!("使用配置: {:#?}", config);
-
-    // 确保上传目录存在
-    if let Err(e) = utils::ensure_upload_dir().await {
-        eprintln!("创建上传目录失败: {}", e);
-        std::process::exit(1);
-    }
 
     // 初始化应用状态
     let app_state = match AppState::new().await {

@@ -1,4 +1,8 @@
 #!/bin/bash
+#
+# Windows 交叉编译脚本（在 Linux/macOS 上产出 Windows 可执行文件）
+
+set -euo pipefail
 
 echo "开始交叉编译 Windows 版本..."
 
@@ -23,7 +27,10 @@ export CC_x86_64_pc_windows_gnu=x86_64-w64-mingw32-gcc
 export CXX_x86_64_pc_windows_gnu=x86_64-w64-mingw32-g++
 
 # 设置优化编译标志
-export RUSTFLAGS="-C target-cpu=native"
+# 交叉编译不能使用 target-cpu=native：native 解析成宿主 CPU，
+# 与 x86_64 目标不兼容时编译直接失败。统一用 generic 基线，
+# 产物可在所有 x86_64 Windows 机器上运行。
+export RUSTFLAGS="-C target-cpu=generic"
 
 # 使用最小体积配置构建Windows版本
 echo "使用 release-small 配置构建 Windows 版本..."

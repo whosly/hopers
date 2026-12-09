@@ -92,7 +92,18 @@ pub async fn get_system_stats(
                     "enable_cors": config.server.enable_cors,
                 },
                 "storage": {
-                    "upload_dir": config.storage.upload_dir,
+                    "backend": config.storage.backend,
+                    "local": {
+                        "upload_dir": config.storage.local.upload_dir,
+                    },
+                    // 只下发连接参数，访问密钥不下发到前端
+                    "s3": {
+                        "endpoint": config.storage.s3.endpoint,
+                        "region": config.storage.s3.region,
+                        "bucket": config.storage.s3.bucket,
+                        "prefix": config.storage.s3.prefix,
+                        "force_path_style": config.storage.s3.force_path_style,
+                    },
                     "max_file_size": config.storage.max_file_size.as_bytes(),
                 },
                 "cache": {

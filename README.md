@@ -167,12 +167,39 @@ flowchart TD
 | 维度 | 规则 |
 |------|------|
 | 数据库主键 | 内容哈希，64 位十六进制 |
-| 磁盘路径 | `uploads/<hash[0..2]>/<hash[2..4]>/<hash>.<ext>`，按哈希前 4 位两级分片 |
+| 对象键 | `<hash[0..2]>/<hash[2..4]>/<hash>.<ext>`，按哈希前 4 位两级分片 |
+| 落盘路径 | 本地后端为 `uploads/<对象键>`；对象存储后端为桶内 `<前缀>/<对象键>` |
 | 扩展名 | 由文件内容嗅探出的真实 MIME 推导，不信任客户端提供的扩展名 |
 | 访问标识 | URL 使用哈希，转换参数以 `@` 追加在哈希之后 |
 | 原始文件名 | 作为元信息存于 `images.original_name` 列，仅用于展示与按文件名搜索，不参与寻址 |
 
 由此带来的性质：同一份内容只存一份，重复上传自动去重；文件名可随意修改而不影响已有链接；目录是逻辑结构，与磁盘路径解耦。
+
+### 存储后端
+
+原图存放在哪里由配置决定，业务代码不感知底层实现：
+
+| 后端 | 配置值 | 适用场景 |
+|------|--------|----------|
+| 本地文件系统 | `local` | 单机部署、数据随实例走 |
+| S3 兼容对象存储 | `s3` | 阿里云 OSS、MinIO、AWS S3 等 |
+
+```toml
+[storage]
+backend = "s3"
+max_file_size = "10MB"
+
+[storage.s3]
+endpoint = "https://oss-cn-hangzhou.aliyuncs.com"
+region = "oss-cn-hangzhou"
+bucket = "my-images"
+prefix = "images"
+force_path_style = true
+access_key_id = ""
+secret_access_key = ""
+```
+
+对象键的生成规则与本地存储一致（`<hash[0..2]>/<hash[2..4]>/<hash>.<ext>`），因此切换后端不影响对象键的形态。转换结果缓存始终落在本地，原因与限制见 [存储后端设计](docs/存储后端设计.md)。
 
 ## 快速开始
 
@@ -232,7 +259,7 @@ http://localhost:3000/images/a1b2c3d4...@w800_h600_jpeg_q90
 
 ## 目录管理
 
-目录是逻辑结构：图片始终按内容哈希存放在 `uploads/` 下，归档关系单独记录，因此同一张图片可以同时属于多个目录，磁盘上不会产生副本。根目录存放未归档的图片，同时可以包含一级子目录。
+目录是逻辑结构：图片始终按内容哈希存放在存储后端的指定位置，归档关系单独记录，因此同一张图片可以同时属于多个目录，存储上不会产生副本。根目录存放未归档的图片，同时可以包含一级子目录。
 
 上传时记录的原始文件名保留在 `images.original_name` 列，后台列表与详情会展示；`/api/images/query` 的 `search` 参数同时匹配哈希与原始文件名。存量图片上传时没有记录过文件名，该字段为空，后台显示为占位符。
 
@@ -278,7 +305,11 @@ curl -F "file=@image.jpg" -F "folder_id=1" http://localhost:3000/upload
 ```bash
 export HOPERS_SERVER__PORT=8080
 export HOPERS_SITE__ENABLE_DOCS=false
+export HOPERS_STORAGE__S3__ACCESS_KEY_ID=...
+export HOPERS_STORAGE__S3__SECRET_ACCESS_KEY=...
 ```
+
+对象存储的密钥不写默认值，缺失即启动失败；真实值建议通过环境变量注入，不落进配置文件。
 
 ## 站点入口开关
 

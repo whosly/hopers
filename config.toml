@@ -26,10 +26,32 @@ request_timeout = "1m"
 # ========================================
 
 [storage]
-# 上传文件存储目录
-upload_dir = "uploads"
+# 存储后端: local（本地文件系统）, s3（S3 兼容对象存储：阿里云 OSS / MinIO / AWS S3）
+backend = "local"
 # 最大文件大小
 max_file_size = "10MB"
+
+# 本地文件系统后端（backend = "local" 时生效）
+[storage.local]
+# 存储根目录
+upload_dir = "uploads"
+
+# S3 兼容对象存储后端（backend = "s3" 时生效）
+[storage.s3]
+# 服务地址，留空则使用 AWS 默认地址
+endpoint = ""
+# 区域
+region = ""
+# 桶名
+bucket = ""
+# 对象键前缀，多个部署共用桶时用于隔离
+prefix = ""
+# 是否使用路径风格寻址（MinIO 与自建服务需要开启）
+force_path_style = false
+# 访问密钥 ID（不设默认值，缺失即启动失败；建议用环境变量注入）
+access_key_id = ""
+# 访问密钥（不设默认值，缺失即启动失败；建议用环境变量注入）
+secret_access_key = ""
 
 # ========================================
 # 日志配置  
