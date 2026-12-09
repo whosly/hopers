@@ -16,6 +16,8 @@ frontend/*/dist/
 # IDE/系统
 .vscode/
 .idea/
+# 原型目录:只用于需求评审,不参与构建
+prototypes/
 *.swp
 *.swo
 

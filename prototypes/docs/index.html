@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>API 文档 · HOPERS</title>
+<link rel="stylesheet" href="../assets/theme.css">
+<link rel="stylesheet" href="../assets/docs.css">
+</head>
+<body data-site-docs="1" data-site-admin="1">
+
+<nav class="docs-nav">
+  <div class="container docs-nav-inner">
+    <a href="../index.html" class="brand">
+      <span class="brand-mark">H</span>
+      <span>HOPERS</span>
+    </a>
+    <div class="docs-nav-links">
+      <a href="../index.html">产品首页</a>
+      <a href="../admin/index.html" class="btn btn-primary btn-sm">控制台</a>
+    </div>
+  </div>
+</nav>
+
+<div class="container docs-layout">
+  <!-- 侧边目录 -->
+  <aside class="docs-toc">
+    <div class="toc-title">目录</div>
+    <a href="#overview" class="active">概览</a>
+    <a href="#response">响应约定</a>
+    <a href="#endpoints">接口清单</a>
+    <a href="#transform">转换参数</a>
+    <a href="#formats">支持格式</a>
+    <a href="#example">调用示例</a>
+  </aside>
+
+  <!-- 正文 -->
+  <main class="docs-body">
+
+    <section id="overview">
+      <h1>API 文档</h1>
+      <p class="lead">
+        HOPERS 提供一组精简的 REST 接口：上传、按哈希获取、URL 参数实时转换、
+        统计查询与缓存运维。所有响应均为 <code class="mono">application/json</code>，
+        图片本体接口直接返回二进制内容。
+      </p>
+      <div class="docs-meta">
+        <span class="badge badge-info">Base URL</span>
+        <code class="mono" id="base-url">http://localhost:3000</code>
+      </div>
+    </section>
+
+    <section id="response">
+      <h2>响应约定</h2>
+      <p>除图片本体与健康检查外，所有接口返回统一信封结构：</p>
+      <div class="code-block">
+        <div class="code-head"><span class="code-lang">json</span></div>
+        <div class="code-body">{
+  <span class="k">"success"</span>: <span class="s">true</span>,
+  <span class="k">"message"</span>: <span class="s">"操作结果描述"</span>,
+  <span class="k">"data"</span>: { <span class="c">// 业务数据，失败时为 null</span> }
+}</div>
+      </div>
+      <p class="muted" style="margin-top:14px">
+        失败时 HTTP 状态码为 4xx / 5xx，<code class="mono">success</code> 为
+        <code class="mono">false</code>，<code class="mono">message</code> 描述具体原因。
+      </p>
+    </section>
+
+    <section id="endpoints">
+      <h2>接口清单</h2>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr><th style="width:70px">方法</th><th style="width:280px">路径</th><th>说明</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><span class="method get">GET</span></td>
+              <td><code class="mono">/images/{hash}[@params]</code></td>
+              <td>获取图片本体，可携带转换参数实时转换</td>
+            </tr>
+            <tr>
+              <td><span class="method get">GET</span></td>
+              <td><code class="mono">/images/{hash}/info</code></td>
+              <td>获取图片元数据（原始文件名、格式、体积、访问次数、时间）</td>
+            </tr>
+            <tr>
+              <td><span class="method post">POST</span></td>
+              <td><code class="mono">/upload</code></td>
+              <td>上传图片（multipart/form-data，字段名 <code class="mono">file</code>）</td>
+            </tr>
+            <tr>
+              <td><span class="method delete">DELETE</span></td>
+              <td><code class="mono">/images/{hash}</code></td>
+              <td>删除图片，同时清理关联转换缓存</td>
+            </tr>
+            <tr>
+              <td><span class="method get">GET</span></td>
+              <td><code class="mono">/api/images/query</code></td>
+              <td>分页 / 过滤 / 排序查询图片列表</td>
+            </tr>
+            <tr>
+              <td><span class="method post">POST</span></td>
+              <td><code class="mono">/api/images/query</code></td>
+              <td>同上，参数以 JSON 请求体提交</td>
+            </tr>
+            <tr>
+              <td><span class="method get">GET</span></td>
+              <td><code class="mono">/api/folders</code></td>
+              <td>获取目录树（含各目录图片数与子目录数）</td>
+            </tr>
+            <tr>
+              <td><span class="method post">POST</span></td>
+              <td><code class="mono">/api/folders</code></td>
+              <td>新建目录，字段 <code class="mono">name</code>、<code class="mono">parent_id</code>（根目录传 <code class="mono">null</code>）</td>
+            </tr>
+            <tr>
+              <td><span class="method get">GET</span></td>
+              <td><code class="mono">/api/folders/list</code></td>
+              <td>获取目录平铺列表（按 id 升序）</td>
+            </tr>
+            <tr>
+              <td><span class="method patch">PATCH</span></td>
+              <td><code class="mono">/api/folders/{id}</code></td>
+              <td>重命名目录，字段 <code class="mono">name</code></td>
+            </tr>
+            <tr>
+              <td><span class="method delete">DELETE</span></td>
+              <td><code class="mono">/api/folders/{id}</code></td>
+              <td>删除目录及其子目录，目录内图片回到根目录</td>
+            </tr>
+            <tr>
+              <td><span class="method post">POST</span></td>
+              <td><code class="mono">/api/images/move</code></td>
+              <td>移动图片到目录，字段 <code class="mono">hashes</code>、<code class="mono">folder_id</code>（传 <code class="mono">null</code> 表示回到根目录）</td>
+            </tr>
+            <tr>
+              <td><span class="method patch">PATCH</span></td>
+              <td><code class="mono">/api/config/site</code></td>
+              <td>调整站点入口开关，字段 <code class="mono">enable_docs</code>、<code class="mono">enable_admin</code>，保存后立即生效</td>
+            </tr>
+            <tr>
+              <td><span class="method get">GET</span></td>
+              <td><code class="mono">/api/stats</code></td>
+              <td>图片存储统计：总量、体积、按类型与按时间分组</td>
+            </tr>
+            <tr>
+              <td><span class="method get">GET</span></td>
+              <td><code class="mono">/api/system/stats</code></td>
+              <td>系统状态：健康检查、连接池、生效配置</td>
+            </tr>
+            <tr>
+              <td><span class="method get">GET</span></td>
+              <td><code class="mono">/health</code></td>
+              <td>健康检查（含数据库与组件状态）</td>
+            </tr>
+            <tr>
+              <td><span class="method get">GET</span></td>
+              <td><code class="mono">/api/cache/stats</code></td>
+              <td>缓存统计：条目数、占用、命中率、热门条目</td>
+            </tr>
+            <tr>
+              <td><span class="method post">POST</span></td>
+              <td><code class="mono">/api/cache/cleanup/auto</code></td>
+              <td>按热度执行自动缓存清理</td>
+            </tr>
+            <tr>
+              <td><span class="method post">POST</span></td>
+              <td><code class="mono">/api/cache/decay</code></td>
+              <td>触发缓存热度衰减</td>
+            </tr>
+            <tr>
+              <td><span class="method delete">DELETE</span></td>
+              <td><code class="mono">/api/cache/clear</code></td>
+              <td>清空全部转换缓存</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>查询参数</h3>
+      <p><code class="mono">/api/images/query</code> 支持以下参数（GET 用 URL 参数，POST 用 JSON 体）：</p>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr><th style="width:180px">参数</th><th style="width:150px">类型</th><th>说明</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code class="mono">limit</code></td><td>整数</td><td>每页条数，默认 20</td></tr>
+            <tr><td><code class="mono">offset</code></td><td>整数</td><td>偏移量，默认 0</td></tr>
+            <tr><td><code class="mono">order_by</code></td><td>字符串</td><td>排序字段：<code class="mono">created_at</code> / <code class="mono">size</code> / <code class="mono">access_count</code> / <code class="mono">hash</code></td></tr>
+            <tr><td><code class="mono">order_dir</code></td><td>字符串</td><td><code class="mono">asc</code> 或 <code class="mono">desc</code></td></tr>
+            <tr><td><code class="mono">mime_type</code></td><td>字符串</td><td>按 MIME 类型过滤，如 <code class="mono">image/png</code></td></tr>
+            <tr><td><code class="mono">min_size</code> / <code class="mono">max_size</code></td><td>字节</td><td>体积区间过滤</td></tr>
+            <tr><td><code class="mono">start_time</code> / <code class="mono">end_time</code></td><td>时间</td><td>上传时间区间过滤</td></tr>
+            <tr><td><code class="mono">search</code></td><td>字符串</td><td>按哈希或原始文件名模糊搜索</td></tr>
+            <tr><td><code class="mono">folder_id</code></td><td>整数</td><td>只返回指定目录下的图片</td></tr>
+            <tr><td><code class="mono">in_root</code></td><td>布尔</td><td>只返回未归档到任何目录的图片</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="transform">
+      <h2>转换参数</h2>
+      <p>
+        在图片哈希后追加 <code class="mono">@</code> 并用下划线分隔参数，
+        服务会按需实时转换并缓存产物：
+      </p>
+      <div class="code-block">
+        <div class="code-head"><span class="code-lang">url</span></div>
+        <div class="code-body">/images/<span class="n">a1b2c3d4</span>@w800_h600_jpeg_q90</div>
+      </div>
+
+      <div class="table-wrap" style="margin-top:20px">
+        <table class="data-table">
+          <thead>
+            <tr><th style="width:180px">参数</th><th style="width:120px">取值</th><th>说明</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code class="mono">w{宽度}</code></td><td>1 – 8192</td><td>按宽度等比缩放</td></tr>
+            <tr><td><code class="mono">h{高度}</code></td><td>1 – 8192</td><td>按高度等比缩放</td></tr>
+            <tr><td><code class="mono">w{宽}_h{高}</code></td><td>—</td><td>指定目标尺寸，可拉伸</td></tr>
+            <tr><td><code class="mono">jpeg / jpg</code></td><td>—</td><td>输出 JPEG，自动去除透明通道</td></tr>
+            <tr><td><code class="mono">png</code></td><td>—</td><td>输出 PNG，保留透明通道</td></tr>
+            <tr><td><code class="mono">gif</code></td><td>—</td><td>输出 GIF</td></tr>
+            <tr><td><code class="mono">webp</code></td><td>—</td><td>输出 WebP</td></tr>
+            <tr><td><code class="mono">avif</code></td><td>—</td><td>输出 AVIF，体积通常再降约 50%</td></tr>
+            <tr><td><code class="mono">ico</code></td><td>—</td><td>输出 ICO</td></tr>
+            <tr><td><code class="mono">q{质量}</code></td><td>1 – 100</td><td>有损压缩质量，默认 80</td></tr>
+            <tr><td><code class="mono">na</code></td><td>—</td><td>去除透明通道（no alpha）</td></tr>
+            <tr><td><code class="mono">naw</code> / <code class="mono">nab</code></td><td>—</td><td>分别按白色 / 黑色填充透明区域</td></tr>
+            <tr><td><code class="mono">na#rrggbb</code></td><td>—</td><td>按指定颜色填充透明区域</td></tr>
+            <tr><td><code class="mono">base64</code></td><td>—</td><td>返回 Base64 编码的 JSON</td></tr>
+            <tr><td><code class="mono">b64</code></td><td>—</td><td>Base64 的短写形式</td></tr>
+            <tr><td><code class="mono">base64raw</code> / <code class="mono">b64raw</code></td><td>—</td><td>仅返回编码字符串，无 JSON 包装</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="docs-note">
+        <strong>注意</strong>
+        动态 GIF 转为静态格式时会取首帧；转换后的产物会写入缓存目录并按热度回收。
+      </div>
+    </section>
+
+    <section id="formats">
+      <h2>支持格式</h2>
+      <div class="format-grid">
+        <div class="format-card"><span class="tag">JPEG</span><span class="note">.jpg / .jpeg</span></div>
+        <div class="format-card"><span class="tag">PNG</span><span class="note">.png</span></div>
+        <div class="format-card"><span class="tag">GIF</span><span class="note">.gif / 动图</span></div>
+        <div class="format-card"><span class="tag">WebP</span><span class="note">.webp</span></div>
+        <div class="format-card"><span class="tag">AVIF</span><span class="note">.avif</span></div>
+        <div class="format-card"><span class="tag">ICO</span><span class="note">.ico</span></div>
+      </div>
+    </section>
+
+    <section id="example">
+      <h2>调用示例</h2>
+
+      <h3>上传图片</h3>
+      <div class="code-block">
+        <div class="code-head">
+          <span class="code-lang">bash</span>
+          <button class="copy-btn" data-copy>复制</button>
+        </div>
+        <div class="code-body">curl -X POST http://localhost:3000/upload \
+  -F "file=@photo.png"</div>
+      </div>
+
+      <h3>获取原图</h3>
+      <div class="code-block">
+        <div class="code-head">
+          <span class="code-lang">bash</span>
+          <button class="copy-btn" data-copy>复制</button>
+        </div>
+        <div class="code-body">curl http://localhost:3000/images/a1b2c3d4</div>
+      </div>
+
+      <h3>缩放并转 WebP</h3>
+      <div class="code-block">
+        <div class="code-head">
+          <span class="code-lang">bash</span>
+          <button class="copy-btn" data-copy>复制</button>
+        </div>
+        <div class="code-body">curl http://localhost:3000/images/a1b2c3d4@w800_webp_q80 \
+  -o photo.webp</div>
+      </div>
+
+      <h3>按条件查询</h3>
+      <div class="code-block">
+        <div class="code-head">
+          <span class="code-lang">bash</span>
+          <button class="copy-btn" data-copy>复制</button>
+        </div>
+        <div class="code-body">curl "http://localhost:3000/api/images/query?mime_type=image/png&limit=10&order_by=size&order_dir=desc"</div>
+      </div>
+
+      <h3>存储与命名</h3>
+      <p>
+        图片按内容哈希（SHA-256）寻址：磁盘文件名与 URL 标识都由哈希决定，
+        因此同一份内容只存一份，重复上传自动去重。
+        上传时的原始文件名作为元信息保留在
+        <code class="mono">original_name</code> 字段中，仅用于展示与按文件名搜索，不参与寻址。
+      </p>
+      <p>
+        原图与转换缓存的存储位置由服务端配置决定，接口的读写行为不随存储介质变化。
+        支持本地文件系统与 S3 兼容对象存储（阿里云 OSS、MinIO、AWS S3），
+        存储后端的相关参数见服务端配置文件。
+      </p>
+
+      <h3>目录管理</h3>
+      <p>目录是逻辑结构，图片始终按内容哈希存放，归档关系单独记录，同一张图片可同时属于多个目录。</p>
+      <div class="code-block">
+        <div class="code-head">
+          <span class="code-lang">bash</span>
+          <button class="copy-btn" data-copy>复制</button>
+        </div>
+        <div class="code-body"># 新建目录（parent_id 为 null 表示根目录）
+curl -X POST http://localhost:3000/api/folders \
+  -H "Content-Type: application/json" \
+  -d '{"name":"产品截图","parent_id":null}'
+
+# 移动图片到目录（folder_id 为 null 表示回到根目录）
+curl -X POST http://localhost:3000/api/images/move \
+  -H "Content-Type: application/json" \
+  -d '{"hashes":["a1b2c3d4"],"folder_id":1}'
+
+# 查询目录内的图片
+curl "http://localhost:3000/api/images/query?folder_id=1"
+
+# 查询未归档的图片
+curl "http://localhost:3000/api/images/query?in_root=true"</div>
+      </div>
+
+      <h3>在网页中直接使用</h3>
+      <div class="code-block">
+        <div class="code-head">
+          <span class="code-lang">html</span>
+          <button class="copy-btn" data-copy>复制</button>
+        </div>
+        <div class="code-body">&lt;img
+  src="http://localhost:3000/images/a1b2c3d4@w640_webp"
+  alt="示例图片"
+  loading="lazy"
+/&gt;</div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+// 站点入口开关：控制台关闭后隐藏指向控制台的入口
+if (document.body.dataset.siteAdmin === "0") {
+    document.querySelectorAll('a[href="../admin/index.html"], a[href^="/admin/"], a[href$="admin/index.html"], a[href^="../admin/"]').forEach((el) => el.remove());
+}
+
+// 基础 URL 跟随当前站点
+document.getElementById("base-url").textContent = location.origin;
+
+// 目录高亮
+const tocLinks = Array.from(document.querySelectorAll(".docs-toc a"));
+const sections = tocLinks
+    .map((a) => document.querySelector(a.getAttribute("href")))
+    .filter(Boolean);
+
+const observer = new IntersectionObserver(
+    (entries) => {
+        entries.forEach((entry) => {
+            if (!entry.isIntersecting) return;
+            tocLinks.forEach((a) =>
+                a.classList.toggle("active", a.getAttribute("href") === `#${entry.target.id}`)
+            );
+        });
+    },
+    { rootMargin: "-20% 0px -70% 0px" }
+);
+sections.forEach((s) => observer.observe(s));
+
+// 复制代码
+document.querySelectorAll("[data-copy]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+        const body = btn.closest(".code-block").querySelector(".code-body");
+        try {
+            await navigator.clipboard.writeText(body.textContent);
+            btn.textContent = "已复制";
+            btn.classList.add("copied");
+            setTimeout(() => {
+                btn.textContent = "复制";
+                btn.classList.remove("copied");
+            }, 1800);
+        } catch {
+            btn.textContent = "复制失败";
+        }
+    });
+});
+</script>
+<script src="../assets/mock.js"></script>
+</body>
+</html>

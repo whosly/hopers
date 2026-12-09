@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>系统设置 · HOPERS 控制台</title>
+<link rel="stylesheet" href="../assets/theme.css">
+<link rel="stylesheet" href="../assets/admin.css">
+</head>
+<body data-site-docs="1">
+<div class="admin-shell">
+
+  <!-- ============ 侧边栏 ============ -->
+  <aside class="admin-sidebar">
+    <a href="../index.html" class="admin-brand">
+      <span class="brand-mark">H</span>
+      <span class="brand-text">
+        <span class="name">HOPERS</span>
+        <span class="env">控制台 v0.4.0</span>
+      </span>
+    </a>
+
+    <nav class="admin-nav">
+      <div class="nav-group">
+        <div class="nav-group-title">运营</div>
+        <a href="index.html" class="nav-item" data-label="总览"><span class="ico">◈</span><span class="label">总览</span></a>
+        <a href="images.html" class="nav-item" data-label="图片管理"><span class="ico">▤</span><span class="label">图片管理</span><span class="tail" id="nav-img-count">—</span></a>
+      </div>
+      <div class="nav-group">
+        <div class="nav-group-title">运维</div>
+        <a href="cache.html" class="nav-item" data-label="缓存管理"><span class="ico">◔</span><span class="label">缓存管理</span><span class="tail" id="nav-cache-count">—</span></a>
+        <a href="settings.html" class="nav-item" data-label="系统设置"><span class="ico">⚙</span><span class="label">系统设置</span></a>
+      </div>
+      <div class="nav-group">
+        <div class="nav-group-title">资源</div>
+        <a href="../docs/index.html" class="nav-item" data-label="API 文档"><span class="ico">◇</span><span class="label">API 文档</span></a>
+        <a href="../index.html" class="nav-item" data-label="产品首页"><span class="ico">◐</span><span class="label">产品首页</span></a>
+      </div>
+    </nav>
+
+    <div class="sidebar-foot">
+      <div class="row"><span>服务状态</span><b id="side-health">检测中…</b></div>
+      <div class="row"><span>监听地址</span><b id="side-addr">—</b></div>
+    </div>
+  </aside>
+
+  <!-- ============ 主区 ============ -->
+  <div class="admin-main">
+    <header class="admin-topbar">
+      <button class="nav-toggle" id="nav-toggle" title="展开/收起导航">☰</button>
+      <div class="crumbs">
+        <span>控制台</span><span class="sep">/</span><span class="cur">系统设置</span>
+      </div>
+      <div class="topbar-search">
+        <span class="ico">⌕</span>
+        <input class="input" type="search" placeholder="搜索哈希…" id="global-search">
+      </div>
+      <span class="health-pill"><span class="led"></span><span>检测中…</span></span>
+    </header>
+
+    <main class="admin-content">
+      <div class="page-head">
+        <div class="titles">
+          <h1>系统设置</h1>
+          <p>查看运行时配置与运行状态；站点入口开关可即时调整并写回 config.toml</p>
+        </div>
+        <div class="actions">
+          <button class="btn btn-secondary btn-sm" id="btn-refresh">↻ 刷新</button>
+        </div>
+      </div>
+
+      <!-- 站点入口 -->
+      <section class="panel">
+        <div class="panel-head">
+          <h2>站点入口</h2>
+          <span class="sub">控制首页展示哪些入口</span>
+        </div>
+        <div class="panel-body">
+          <div class="switch-row">
+            <div class="switch-text">
+              <span class="name">API 文档</span>
+              <span class="desc">关闭后首页不再显示「API 文档」入口，文档页地址仍可直接访问</span>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="sw-docs">
+              <span class="track"></span>
+            </label>
+          </div>
+          <div class="switch-row">
+            <div class="switch-text">
+              <span class="name">后台控制台</span>
+              <span class="desc">关闭后首页不再显示「进入控制台」入口，控制台地址仍可直接访问</span>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="sw-admin">
+              <span class="track"></span>
+            </label>
+          </div>
+          <p class="muted" style="font-size:12.5px;line-height:1.8;margin-top:var(--space-4)">
+            开关保存后立即生效并写回 config.toml。关闭只是收起入口链接，页面本身照常可用；
+            控制台的访问控制（登录、鉴权）将在后续安全措施中补上。
+          </p>
+        </div>
+      </section>
+
+      <!-- 服务配置 -->
+      <section class="panel">
+        <div class="panel-head">
+          <h2>服务配置</h2>
+          <span class="sub">监听地址与跨域策略</span>
+        </div>
+        <div class="panel-body">
+          <dl class="kv" id="cfg-server">
+            <dt>监听地址</dt><dd>—</dd>
+          </dl>
+        </div>
+      </section>
+
+      <!-- 存储配置 -->
+      <section class="panel">
+        <div class="panel-head">
+          <h2>存储配置</h2>
+          <span class="sub">存储后端与文件体积限制</span>
+        </div>
+        <div class="panel-body">
+          <dl class="kv" id="cfg-storage">
+            <dt>存储后端</dt><dd>—</dd>
+          </dl>
+          <p class="muted" style="font-size:12.5px;line-height:1.7;margin-top:14px">
+            存储后端由配置文件 <code class="mono" style="color:var(--brand-cyan)">config.toml</code>
+            的 <code class="mono" style="color:var(--brand-cyan)">[storage]</code> 段决定，
+            支持本地文件系统与 S3 兼容对象存储（阿里云 OSS、MinIO、AWS S3）。
+            切换后端需要重启服务生效；访问密钥等敏感信息不在此展示。
+          </p>
+        </div>
+      </section>
+
+      <!-- 缓存配置 -->
+      <section class="panel">
+        <div class="panel-head">
+          <h2>缓存配置</h2>
+          <span class="sub">转换缓存的开关与容量上限</span>
+        </div>
+        <div class="panel-body">
+          <dl class="kv" id="cfg-cache">
+            <dt>转换缓存</dt><dd>—</dd>
+          </dl>
+          <div style="margin-top:20px">
+            <div class="meter-row">
+              <span class="name">当前占用</span>
+              <span class="meter" id="cache-meter"><span style="width:0%"></span></span>
+              <span class="val" id="cache-val">—</span>
+            </div>
+            <div class="meter-row">
+              <span class="name">条目数量</span>
+              <span class="meter" id="count-meter"><span style="width:0%"></span></span>
+              <span class="val" id="count-val">—</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 数据库连接池 -->
+      <section class="panel">
+        <div class="panel-head">
+          <h2>数据库连接池</h2>
+          <span class="sub">SeaORM 连接使用情况</span>
+        </div>
+        <div class="panel-body">
+          <dl class="kv" id="cfg-pool">
+            <dt>连接池</dt><dd>—</dd>
+          </dl>
+        </div>
+      </section>
+
+      <!-- 说明 -->
+      <section class="panel">
+        <div class="panel-head">
+          <h2>配置修改说明</h2>
+        </div>
+        <div class="panel-body">
+          <p class="muted" style="font-size:13.5px;line-height:1.8">
+            当前版本的配置项来自项目根目录下的 <code class="mono" style="color:var(--brand-cyan)">config.toml</code>，
+            除上方「站点入口」两个开关即时生效外，其余配置项修改后需重启服务生效。
+            此处用于核对运行中的实际生效值，避免配置漂移导致的排查困难。
+            服务也支持通过 <code class="mono" style="color:var(--brand-cyan)">HOPERS_</code> 前缀的环境变量覆盖配置，
+            嵌套项用双下划线分隔，例如 <code class="mono" style="color:var(--brand-cyan)">HOPERS_SITE__ENABLE_DOCS=false</code>。
+          </p>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<script src="../assets/mock.js"></script>
+<script src="../assets/admin.js"></script>
+<script>
+/* --------------------------------------------------------------------------
+   系统设置（只读视图）
+   -------------------------------------------------------------------------- */
+
+const state = { system: null, cache: null, stats: null };
+
+async function load() {
+    try {
+        const [system, cache, stats] = await Promise.all([
+            API.get("/api/system/stats").catch(() => null),
+            API.get("/api/cache/stats").catch(() => null),
+            API.get("/api/stats").catch(() => null),
+        ]);
+        state.system = system;
+        state.cache = cache;
+        state.stats = stats;
+        render();
+    } catch (e) {
+        toast("加载失败：" + e.message, "error");
+    }
+}
+
+/** 保存站点入口开关 */
+async function saveSiteSwitches() {
+    const enableDocs = document.getElementById("sw-docs").checked;
+    const enableAdmin = document.getElementById("sw-admin").checked;
+
+    try {
+        await API.call("/api/config/site", {
+            method: "PATCH",
+            body: JSON.stringify({ enable_docs: enableDocs, enable_admin: enableAdmin }),
+        });
+        toast("站点入口开关已保存", "success");
+    } catch (e) {
+        toast("保存失败：" + e.message, "error");
+        // 回滚到服务端的真实状态
+        load();
+    }
+}
+
+function fill(hostId, rows) {
+    const host = document.getElementById(hostId);
+    host.textContent = "";
+    rows.forEach(([k, v]) => {
+        const dt = document.createElement("dt");
+        dt.textContent = k;
+        const dd = document.createElement("dd");
+        dd.textContent = v;
+        host.append(dt, dd);
+    });
+}
+
+/**
+ * 存储后端参数
+ *
+ * 本地与对象存储的参数不同，按实际生效的后端展示对应条目，
+ * 避免出现「本地目录」这类对对象存储无意义的字段。
+ */
+function storageFields(storage) {
+    if (storage.backend === "s3") {
+        const s3 = storage.s3 || {};
+        return [
+            ["Endpoint", s3.endpoint || "—"],
+            ["区域", s3.region || "—"],
+            ["桶", s3.bucket || "—"],
+            ["对象前缀", s3.prefix || "（无）"],
+            ["寻址方式", s3.force_path_style ? "路径风格（path-style）" : "虚拟主机风格（virtual-hosted）"],
+        ];
+    }
+
+    const local = storage.local || {};
+    return [["存储根目录", local.upload_dir || storage.upload_dir || "—"]];
+}
+
+function render() {
+    const sys = state.system;
+    if (!sys) return;
+
+    const cfg = sys.config || {};
+    const server = cfg.server || {};
+    const storage = cfg.storage || {};
+    const cache = cfg.cache || {};
+    const site = cfg.site || {};
+    const pool = sys.database_pool || {};
+
+    // 站点入口开关
+    document.getElementById("sw-docs").checked = site.enable_docs !== false;
+    document.getElementById("sw-admin").checked = site.enable_admin !== false;
+
+    fill("cfg-server", [
+        ["监听主机", server.host || "0.0.0.0"],
+        ["监听端口", server.port || "—"],
+        ["CORS", server.enable_cors ? "已启用（允许任意来源）" : "已禁用"],
+    ]);
+
+    fill("cfg-storage", [
+        ["存储后端", storage.backend === "s3" ? "S3 兼容对象存储" : "本地文件系统"],
+        ...storageFields(storage),
+        ["单文件上限", fmt.bytes(storage.max_file_size)],
+        ["已用图片数", state.stats ? fmt.num(state.stats.total_count) : "—"],
+        ["原图总体积", state.stats ? fmt.bytes(state.stats.total_size) : "—"],
+    ]);
+
+    fill("cfg-cache", [
+        ["转换缓存", cache.enable_transform_cache ? "已启用" : "已禁用"],
+        ["最大条目数", fmt.num(cache.max_cache_entries)],
+        ["最大容量", fmt.bytes(cache.max_cache_size)],
+        ["当前条目", state.cache ? fmt.num(state.cache.total_count) : "—"],
+        ["当前占用", state.cache ? fmt.bytes(state.cache.total_size) : "—"],
+        ["上次清理", state.cache?.last_cleanup ? fmt.time(state.cache.last_cleanup) : "从未"],
+    ]);
+
+    fill("cfg-pool", [
+        ["最大连接数", pool.max_connections ?? "—"],
+        ["最小连接数", pool.min_connections ?? "—"],
+        ["活跃连接", pool.active_connections ?? "—"],
+        ["空闲连接", pool.idle_connections ?? "—"],
+        ["使用率", fmt.pct(pool.utilization_rate)],
+    ]);
+
+    // 容量仪表
+    const usedBytes = Number(state.cache?.total_size || 0);
+    const maxBytes = Number(cache.max_cache_size || 0);
+    const usage = maxBytes > 0 ? usedBytes / maxBytes : 0;
+    const cm = document.getElementById("cache-meter");
+    cm.className = "meter" + (usage > 0.9 ? " danger" : usage > 0.7 ? " warn" : "");
+    cm.firstElementChild.style.width = `${Math.min(100, usage * 100)}%`;
+    setText("cache-val", `${fmt.bytes(usedBytes)} / ${fmt.bytes(maxBytes)}`);
+
+    const usedCount = Number(state.cache?.total_count || 0);
+    const maxCount = Number(cache.max_cache_entries || 0);
+    const cRatio = maxCount > 0 ? usedCount / maxCount : 0;
+    const km = document.getElementById("count-meter");
+    km.className = "meter" + (cRatio > 0.9 ? " danger" : cRatio > 0.7 ? " warn" : "");
+    km.firstElementChild.style.width = `${Math.min(100, cRatio * 100)}%`;
+    setText("count-val", `${fmt.num(usedCount)} / ${fmt.num(maxCount)}`);
+
+    setText("side-health", sys.health?.overall === "healthy" ? "正常" : "异常");
+    setText("side-addr", `${server.host || "0.0.0.0"}:${server.port || "—"}`);
+}
+
+function setText(id, text) {
+    const el = document.getElementById(id);
+    if (el) el.textContent = text;
+}
+
+document.getElementById("btn-refresh").addEventListener("click", load);
+document.getElementById("sw-docs").addEventListener("change", saveSiteSwitches);
+document.getElementById("sw-admin").addEventListener("change", saveSiteSwitches);
+document.getElementById("global-search").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && e.target.value.trim()) {
+        location.href = `images.html?q=${encodeURIComponent(e.target.value.trim())}`;
+    }
+});
+
+load();
+</script>
+</body>
+</html>

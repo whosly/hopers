@@ -26,11 +26,27 @@ export CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc
 export CC_x86_64_pc_windows_gnu=x86_64-w64-mingw32-gcc
 export CXX_x86_64_pc_windows_gnu=x86_64-w64-mingw32-g++
 
-# 设置优化编译标志
+# 从 RUSTFLAGS 中剔除 target-cpu 选项
+#
+# target-cpu 决定编译期启用的 CPU 指令集，跨编译时必须由目标架构决定：
+#   native   解析成宿主 CPU，与目标架构不兼容时编译失败；
+#   generic  剥掉目标基线特性，aarch64 上会让 ring 的编译期断言失败。
+# 不设 target-cpu 时 Rust 用目标三元组自身的基线，交叉编译与原生构建一致。
+# 用户自己设的其余 RUSTFLAGS 保留。
+strip_target_cpu() {
+    local flags="${RUSTFLAGS:-}"
+    if [[ "$flags" == *target-cpu=* ]]; then
+        flags="$(echo "$flags" | sed 's/-C[[:space:]]*target-cpu=[^ ]*//g')"
+        export RUSTFLAGS="$flags"
+    fi
+}
+
 # 交叉编译不能使用 target-cpu=native：native 解析成宿主 CPU，
-# 与 x86_64 目标不兼容时编译直接失败。统一用 generic 基线，
+# 与 x86_64 目标不兼容时编译直接失败。
+#
+# 也不设 target-cpu=generic：目标三元组自身的基线已是最保守可用的选择，
 # 产物可在所有 x86_64 Windows 机器上运行。
-export RUSTFLAGS="-C target-cpu=generic"
+strip_target_cpu
 
 # 使用最小体积配置构建Windows版本
 echo "使用 release-small 配置构建 Windows 版本..."

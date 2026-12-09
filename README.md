@@ -1,6 +1,7 @@
 # HOPERS - Rust图床服务
 
 <div align="center">
+</div>
 
 ![HOPERS Logo](https://img.shields.io/badge/HOPERS-Rust%20Image%20File%20Server-blue?style=for-the-badge&logo=rust)
 
@@ -32,7 +33,7 @@
 - **目录管理** - 逻辑目录树，多级嵌套；图片可归档到目录，也可随时移回根目录
 - **管理面板** - 内置Web管理界面，支持缓存管理、配置和系统监控
 
-## 统架构
+## 系统架构
 
 ```mermaid
 flowchart TD
@@ -216,15 +217,75 @@ cargo run --release
 
 ### Docker 运行
 
+用 `deploy.sh` 编排（推荐）：它负责准备数据目录、启停容器并等待健康检查通过。
+
+```bash
+./deploy.sh up        # 构建并启动（镜像缺失时自动构建）
+./deploy.sh status    # 查看容器与健康状态
+./deploy.sh logs      # 跟踪日志
+./deploy.sh down      # 停止容器（宿主数据目录保留）
+```
+
+镜像名与端口通过环境变量指定，服务器上换成远端仓库的镜像全名即可：
+
+```bash
+DEPLOY_IMAGE=crpi-xxxx.cn-hangzhou.personal.cr.aliyuncs.com/whosly/hopers:latest \
+DEPLOY_PORT=8080 ./deploy.sh pull && DEPLOY_PORT=8080 ./deploy.sh up --no-build
+```
+
+也可以直接用 docker compose：
+
+```bash
+docker compose up -d
+docker compose logs -f
+```
+
+不用编排时的最小启动方式：
+
 ```bash
 docker run --rm --pull always -d \
   -p 3000:3000 \
   -v ./uploads:/app/uploads \
   -v ./cache:/app/cache \
   -v ./data:/app/data \
-  -v ./config.toml:/app/config.toml \
+  -v ./logs:/app/logs \
   whosly/hopers:latest
 ```
+
+容器以非 root 用户（uid 1000）运行，宿主机上的 `uploads`、`cache`、`data`、`logs` 目录需要对该用户可写，否则容器内落盘会失败。`deploy.sh` 会在 Linux 上以 root 运行时自动调整属主。配置通过 `HOPERS_` 前缀的环境变量注入，嵌套项用双下划线分隔（如 `HOPERS_STORAGE__LOCAL__UPLOAD_DIR=/app/uploads`）；单下划线只会形成顶层键，不会命中配置项。
+
+### 自动构建与推送
+
+`.github/workflows/docker-image.yml` 在代码推到 `main` 分支后自动构建镜像并推送到阿里云 ACR（容器镜像服务个人版）：
+
+1. 跑格式检查、静态检查与单元测试，不通过则中止；
+2. 构建 `linux/amd64` 镜像，启动容器做健康检查与页面抽查；
+3. 校验通过后推送镜像，标签为 `latest`、`main` 与 `sha-<提交号>`。
+
+页面资源在编译期通过 `include_str!` 内嵌进二进制，改 `web/` 下的页面也会重建镜像。
+
+本地开发、镜像构建、CI 三处使用同一个编译器，版本锁在仓库根目录的 `rust-toolchain.toml`。锁到具体日期而不是笼统的 `nightly`：nightly 按日期发布，同一个版本号会横跨整个月、不同日期的 commit 不同，rustfmt 的格式化规则也可能随版本变化，会让「本地通过、CI 失败」这类误报出现。升级时改 `rust-toolchain.toml` 的日期，并同步确认 Dockerfile 的基础镜像标签与工作流的 `toolchain` 输入。
+
+ACR 不识别 OCI attestation manifest，推送带 attestation 的镜像会被拒（`unknown manifest class`），所以构建步骤关掉了 provenance 与 sbom。
+
+运行镜像与构建镜像必须同代发行版。构建基础镜像基于 Debian 13 (trixie)，运行镜像若停在 Debian 12 (bookworm)，镜像能构建成功但启动即报 `GLIBC_2.38 not found`。
+
+首次启用前需要在 ACR 控制台创建命名空间与镜像仓库（个人版不会随推送自动创建），在「仓库管理 → 访问凭证」设置固定密码，再在 GitHub 仓库的 Actions Secrets 中配置 `ACR_USERNAME` 与 `ACR_PASSWORD`。个人版不支持临时凭据，只支持固定密码，因此建议用独立 RAM 子账号承载并定期轮换。
+
+服务器拉取前登录一次，凭据落在服务器的 `~/.docker/config.json`：
+
+```bash
+docker login crpi-5erijyxypah62cv9.cn-hangzhou.personal.cr.aliyuncs.com -u <用户名>
+```
+
+之后即可拉取并更新：
+
+```bash
+DEPLOY_IMAGE=crpi-5erijyxypah62cv9.cn-hangzhou.personal.cr.aliyuncs.com/whosly/hopers:latest \
+DEPLOY_PORT=8080 ./deploy.sh pull && DEPLOY_PORT=8080 ./deploy.sh up --no-build
+```
+
+需要回滚到指定版本时，把 `DEPLOY_IMAGE` 的标签换成 `sha-<提交号>` 重新拉取即可。
 
 ## 使用示例
 
@@ -343,7 +404,9 @@ curl -X PATCH http://localhost:3000/api/config/site \
 | `/admin/cache` | 缓存管理 |
 | `/admin/settings` | 系统设置 |
 
-> 页面原型源码位于项目根目录 `prototypes/`，编译时通过 `include_str!` 内嵌进二进制。
+> 前端页面源码位于项目根目录 `web/`，编译时通过 `include_str!` 内嵌进二进制，运行镜像内不含页面文件。
+>
+> 页面原型位于 `prototypes/`，是静态 HTML，双击即可离线打开评审。原型是需求的表达形式，开发页面前先读 `prototypes/overview.html`；实现与原型不一致时先查原型怎么定。用法见 `prototypes/README.md`。
 
 ## 支持格式
 

@@ -1,12 +1,22 @@
-# 项目名称 - 所有容器将属于同一个组
+# HOPERS 图床服务编排文件
+#
+# 环境变量映射规则:前缀 HOPERS_,嵌套层级用双下划线分隔。
+# 单下划线只会形成顶层键(如 HOPERS_SERVER_HOST → server_host),不会命中配置项,
+# 写错时服务仍能启动但配置全部走默认值,排查时优先核对这一层。
+#
+# 部署参数(镜像名、映射端口等)由 deploy.sh 通过 DEPLOY_* 环境变量注入,
+# 直接用 docker compose 时走下面的默认值。
 name: ${COMPOSE_PROJECT_NAME:-hopers}
-version: '3.8'
 
 services:
   hopers:
-    build: .
+    # image 与 build 同时存在:镜像存在时直接使用,不存在时按上下文构建。
+    # 服务器上只拉镜像部署(没有源码)时用 deploy.sh pull + up。
+    image: ${DEPLOY_IMAGE:-hopers:local}
+    build:
+      context: .
     ports:
-      - "3000:3000"
+      - "${DEPLOY_PORT:-3000}:3000"
     volumes:
       - ./uploads:/app/uploads
       - ./cache:/app/cache
@@ -14,45 +24,64 @@ services:
       - ./data:/app/data
     environment:
       # 服务器配置
-      HOPERS_SERVER_HOST: "0.0.0.0"
-      HOPERS_SERVER_PORT: 3000
-      HOPERS_SERVER_ENABLE_CORS: true
-      HOPERS_SERVER_REQUEST_TIMEOUT: "1m"
-      
+      HOPERS_SERVER__HOST: "0.0.0.0"
+      HOPERS_SERVER__PORT: "3000"
+      HOPERS_SERVER__ENABLE_CORS: "true"
+      HOPERS_SERVER__REQUEST_TIMEOUT: "1m"
+
       # 数据库配置
-      HOPERS_DATABASE_DATABASE_TYPE: "sqlite"
-      HOPERS_DATABASE_CONNECTION_STRING: "sqlite:/app/data/images.db"
-      HOPERS_DATABASE_MAX_CONNECTIONS: 20
-      HOPERS_DATABASE_MIN_CONNECTIONS: 4
-      HOPERS_DATABASE_CONNECT_TIMEOUT: "30s"
-      HOPERS_DATABASE_IDLE_TIMEOUT: "5m"
-      HOPERS_DATABASE_MAX_LIFETIME: "30m"
-      
+      HOPERS_DATABASE__DATABASE_TYPE: "sqlite"
+      HOPERS_DATABASE__CONNECTION_STRING: "sqlite:/app/data/images.db"
+      HOPERS_DATABASE__MAX_CONNECTIONS: "20"
+      HOPERS_DATABASE__MIN_CONNECTIONS: "4"
+      HOPERS_DATABASE__CONNECT_TIMEOUT: "30s"
+      HOPERS_DATABASE__IDLE_TIMEOUT: "5m"
+      HOPERS_DATABASE__MAX_LIFETIME: "30m"
+
       # 存储配置
-      HOPERS_STORAGE_UPLOAD_DIR: "/app/uploads"
-      HOPERS_STORAGE_MAX_FILE_SIZE: "10MB"
-      
+      HOPERS_STORAGE__BACKEND: "local"
+      HOPERS_STORAGE__LOCAL__UPLOAD_DIR: "/app/uploads"
+      HOPERS_STORAGE__MAX_FILE_SIZE: "10MB"
+      # 切到对象存储时把下面两项打开,并在 .env 中注入密钥(密钥不写进本文件):
+      # HOPERS_STORAGE__S3__ENDPOINT: "https://oss-cn-hangzhou.aliyuncs.com"
+      # HOPERS_STORAGE__S3__REGION: "oss-cn-hangzhou"
+      # HOPERS_STORAGE__S3__BUCKET: "my-images"
+      # HOPERS_STORAGE__S3__ACCESS_KEY_ID: ""
+      # HOPERS_STORAGE__S3__SECRET_ACCESS_KEY: ""
+
       # 缓存配置
-      HOPERS_CACHE_MAX_AGE: "1y"
-      HOPERS_CACHE_CACHE_DIR: "/app/cache"
-      HOPERS_CACHE_ENABLE_TRANSFORM_CACHE: true
-      HOPERS_CACHE_MAX_CACHE_ENTRIES: 10000
-      HOPERS_CACHE_MAX_CACHE_SIZE: "100MB"
-      HOPERS_CACHE_MAX_CACHE_AGE: "30d"
-      HOPERS_CACHE_AUTO_CLEANUP_INTERVAL: "1h"
-      HOPERS_CACHE_HEAT_DECAY_FACTOR: 0.98
-      HOPERS_CACHE_MIN_HEAT_SCORE: 0.1
-      HOPERS_CACHE_SPACE_THRESHOLD_PERCENT: 0.8
-      
+      HOPERS_CACHE__MAX_AGE: "1y"
+      HOPERS_CACHE__CACHE_DIR: "/app/cache"
+      HOPERS_CACHE__ENABLE_TRANSFORM_CACHE: "true"
+      HOPERS_CACHE__MAX_CACHE_ENTRIES: "10000"
+      HOPERS_CACHE__MAX_CACHE_SIZE: "100MB"
+      HOPERS_CACHE__MAX_CACHE_AGE: "30d"
+      HOPERS_CACHE__AUTO_CLEANUP_INTERVAL: "1h"
+      HOPERS_CACHE__HEAT_DECAY_FACTOR: "0.98"
+      HOPERS_CACHE__MIN_HEAT_SCORE: "0.1"
+      HOPERS_CACHE__SPACE_THRESHOLD_PERCENT: "0.8"
+
       # 日志配置
-      HOPERS_LOGGING_LEVEL: "info"
-      HOPERS_LOGGING_ENABLE_COLOR: false
-      HOPERS_LOGGING_LOG_DIR: "/app/logs"
-      HOPERS_LOGGING_MAX_LOG_SIZE: "10MB"
+      HOPERS_LOGGING__LEVEL: "info"
+      HOPERS_LOGGING__ENABLE_COLOR: "false"
+      HOPERS_LOGGING__LOG_DIR: "/app/logs"
+      HOPERS_LOGGING__MAX_LOG_SIZE: "10MB"
+
+      # 站点入口开关
+      HOPERS_SITE__ENABLE_DOCS: "true"
+      HOPERS_SITE__ENABLE_ADMIN: "true"
     healthcheck:
-      test: ["CMD-SHELL", "curl -f http://localhost:3000/health || exit 1"]
+      test: ["CMD-SHELL", "curl -fsS http://localhost:$${HOPERS_SERVER__PORT:-3000}/health || exit 1"]
       interval: 30s
       timeout: 10s
       retries: 3
       start_period: 40s
     restart: unless-stopped
+    # 容器停止时给服务留出收尾时间(清理临时文件、落盘缓存)
+    stop_grace_period: 15s
+    # 容器日志本身也做轮转,避免占满磁盘
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

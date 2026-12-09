@@ -3,8 +3,6 @@
 .env.dev
 .private/
 
-# WorkBuddy 工作区元数据
-.workbuddy/
 
 # Java / Maven
 target/
@@ -15,6 +13,9 @@ target/
 # JaCoCo 覆盖率报告(本地生成,重新生成见 coverage-report/README.md)
 coverage-report/
 
+# WorkBuddy 工作区元数据
+.workbuddy/
+
 # IDE
 .vscode/
 .codebuddy/
@@ -22,9 +23,9 @@ coverage-report/
 .trae/
 .claude/
 .grok/
+.cloudbase/
 .mvn/
 .idea/
-.cloudbase/
 *.iml
 
 # OS
@@ -38,11 +39,7 @@ logs/
 # 前端
 node_modules/
 dist/
-# 例外:console-spa/dist 需要占位 .gitkeep 入库(rust-embed debug 编译期 folder 存在性检查)
-!file-server-rs/console-spa/dist/
 .vite/
-# 本地数据库备份(docker 备份导出)
-docker/.backup/
 
 # 前端增量构建缓存
 *.tsbuildinfo
@@ -57,5 +54,11 @@ frontend/wxapp/project.private.config.json
 # 本地存储与应用数据
 data/
 docker/.data/
+# 本地数据库备份(docker 备份导出)
+docker/.backup/
 uploads/
 cache/
+.tmp/
+
+# 构建产物(构建脚本每次会重建整个目录)
+build/

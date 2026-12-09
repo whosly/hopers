@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>总览 · HOPERS 控制台</title>
+<link rel="stylesheet" href="../assets/theme.css">
+<link rel="stylesheet" href="../assets/admin.css">
+</head>
+<body data-site-docs="1">
+<div class="admin-shell">
+
+  <!-- ============ 侧边栏 ============ -->
+  <aside class="admin-sidebar">
+    <a href="../index.html" class="admin-brand">
+      <span class="brand-mark">H</span>
+      <span class="brand-text">
+        <span class="name">HOPERS</span>
+        <span class="env">控制台 v0.4.0</span>
+      </span>
+    </a>
+
+    <nav class="admin-nav">
+      <div class="nav-group">
+        <div class="nav-group-title">运营</div>
+        <a href="index.html" class="nav-item" data-label="总览"><span class="ico">◈</span><span class="label">总览</span></a>
+        <a href="images.html" class="nav-item" data-label="图片管理"><span class="ico">▤</span><span class="label">图片管理</span><span class="tail" id="nav-img-count">—</span></a>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-group-title">运维</div>
+        <a href="cache.html" class="nav-item" data-label="缓存管理"><span class="ico">◔</span><span class="label">缓存管理</span><span class="tail" id="nav-cache-count">—</span></a>
+        <a href="settings.html" class="nav-item" data-label="系统设置"><span class="ico">⚙</span><span class="label">系统设置</span></a>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-group-title">资源</div>
+        <a href="../docs/index.html" class="nav-item" data-label="API 文档"><span class="ico">◇</span><span class="label">API 文档</span></a>
+        <a href="../index.html" class="nav-item" data-label="产品首页"><span class="ico">◐</span><span class="label">产品首页</span></a>
+      </div>
+    </nav>
+
+    <div class="sidebar-foot">
+      <div class="row"><span>服务状态</span><b id="side-health">检测中…</b></div>
+      <div class="row"><span>监听地址</span><b id="side-addr">—</b></div>
+    </div>
+  </aside>
+
+  <!-- ============ 主区 ============ -->
+  <div class="admin-main">
+    <header class="admin-topbar">
+      <button class="nav-toggle" id="nav-toggle" title="展开/收起导航">☰</button>
+      <div class="crumbs">
+        <span>控制台</span><span class="sep">/</span><span class="cur">总览</span>
+      </div>
+      <div class="topbar-search">
+        <span class="ico">⌕</span>
+        <input class="input" type="search" placeholder="搜索哈希 / 文件名…" id="global-search">
+      </div>
+      <span class="health-pill"><span class="led"></span><span>检测中…</span></span>
+    </header>
+
+    <main class="admin-content">
+      <div class="page-head">
+        <div class="titles">
+          <h1>总览</h1>
+          <p>存储、缓存与系统运行状态的实时视图</p>
+        </div>
+        <div class="actions">
+          <button class="btn btn-secondary btn-sm" id="btn-refresh">↻ 刷新</button>
+          <a href="images.html" class="btn btn-primary btn-sm">管理图片</a>
+        </div>
+      </div>
+
+      <!-- 指标卡 -->
+      <section class="stat-grid">
+        <div class="stat-card">
+          <div class="stat-top">
+            <span class="stat-ico">▤</span>
+            <span class="stat-label">图片总数</span>
+          </div>
+          <div class="stat-value" id="kpi-images">—</div>
+          <div class="stat-hint" id="kpi-images-hint">统计中…</div>
+        </div>
+
+        <div class="stat-card">
+          <div class="stat-top">
+            <span class="stat-ico">◱</span>
+            <span class="stat-label">存储占用</span>
+          </div>
+          <div class="stat-value" id="kpi-size">—</div>
+          <div class="stat-hint" id="kpi-size-hint">原图总量</div>
+        </div>
+
+        <div class="stat-card">
+          <div class="stat-top">
+            <span class="stat-ico">◔</span>
+            <span class="stat-label">缓存条目</span>
+          </div>
+          <div class="stat-value" id="kpi-cache">—</div>
+          <div class="stat-hint" id="kpi-cache-hint">—</div>
+        </div>
+
+        <div class="stat-card">
+          <div class="stat-top">
+            <span class="stat-ico">◐</span>
+            <span class="stat-label">缓存命中率</span>
+          </div>
+          <div class="stat-value" id="kpi-hit">—</div>
+          <div class="stat-hint">过去 24 小时</div>
+        </div>
+
+        <div class="stat-card">
+          <div class="stat-top">
+            <span class="stat-ico">⇅</span>
+            <span class="stat-label">平均体积</span>
+          </div>
+          <div class="stat-value" id="kpi-avg">—</div>
+          <div class="stat-hint">单张原图均值</div>
+        </div>
+
+        <div class="stat-card">
+          <div class="stat-top">
+            <span class="stat-ico">◑</span>
+            <span class="stat-label">缓存占用</span>
+          </div>
+          <div class="stat-value" id="kpi-cachesize">—</div>
+          <div class="stat-hint" id="kpi-cachesize-hint">转换产物总量</div>
+        </div>
+      </section>
+
+      <!-- 趋势 + 格式分布 -->
+      <section class="grid-2">
+        <div class="panel">
+          <div class="panel-head">
+            <h2>存储增长趋势</h2>
+            <span class="sub">按日统计的图片数量与体积</span>
+          </div>
+          <div class="panel-body">
+            <svg class="chart" id="chart-trend" viewBox="0 0 640 220" preserveAspectRatio="none">
+              <line x1="0" y1="180" x2="640" y2="180" stroke="rgba(148,163,184,0.18)" stroke-width="1"/>
+              <line x1="0" y1="120" x2="640" y2="120" stroke="rgba(148,163,184,0.12)" stroke-width="1"/>
+              <line x1="0" y1="60" x2="640" y2="60" stroke="rgba(148,163,184,0.12)" stroke-width="1"/>
+              <path id="trend-area" fill="url(#trendFill)" d=""/>
+              <path id="trend-line" fill="none" stroke="#06b6d4" stroke-width="2.5" stroke-linejoin="round" d=""/>
+              <g id="trend-dots"></g>
+              <defs>
+                <linearGradient id="trendFill" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#06b6d4" stop-opacity="0.34"/>
+                  <stop offset="100%" stop-color="#06b6d4" stop-opacity="0"/>
+                </linearGradient>
+              </defs>
+            </svg>
+            <div class="chart-legend">
+              <span><i style="background:#06b6d4"></i>图片数量</span>
+              <span><i style="background:#8b5cf6"></i>新增体积</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h2>格式分布</h2>
+            <span class="sub">各 MIME 类型数量占比</span>
+          </div>
+          <div class="panel-body">
+            <div id="type-bars">
+              <div class="empty-state"><span class="spinner"></span></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 热门缓存 + 系统状态 -->
+      <section class="grid-2">
+        <div class="panel">
+          <div class="panel-head">
+            <h2>热门转换缓存</h2>
+            <span class="sub">按访问次数排序 Top 8</span>
+            <div class="tools">
+              <a href="cache.html" class="btn btn-ghost btn-sm">查看全部 →</a>
+            </div>
+          </div>
+          <div class="panel-body flush">
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>缓存键</th>
+                    <th>转换参数</th>
+                    <th>体积</th>
+                    <th>访问</th>
+                    <th>热度</th>
+                  </tr>
+                </thead>
+                <tbody id="hot-cache-body">
+                  <tr><td colspan="5"><div class="empty-state"><span class="spinner"></span></div></td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h2>运行状态</h2>
+            <span class="sub">服务与数据库连接池</span>
+          </div>
+          <div class="panel-body">
+            <dl class="kv" id="runtime-kv">
+              <dt>服务状态</dt><dd>—</dd>
+            </dl>
+            <div style="margin-top:20px">
+              <div class="meter-row">
+                <span class="name">连接池占用</span>
+                <span class="meter" id="pool-meter"><span style="width:0%"></span></span>
+                <span class="val" id="pool-val">—</span>
+              </div>
+              <div class="meter-row">
+                <span class="name">缓存容量</span>
+                <span class="meter" id="cache-meter"><span style="width:0%"></span></span>
+                <span class="val" id="cache-val">—</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<script src="../assets/mock.js"></script>
+<script src="../assets/admin.js"></script>
+<script>
+/* --------------------------------------------------------------------------
+   总览仪表盘数据装载
+   -------------------------------------------------------------------------- */
+
+const state = { stats: null, cache: null, system: null };
+
+async function loadAll() {
+    const btn = document.getElementById("btn-refresh");
+    btn.textContent = "↻ 加载中…";
+    btn.disabled = true;
+
+    try {
+        const [stats, cache, system] = await Promise.all([
+            API.get("/api/stats").catch(() => null),
+            API.get("/api/cache/stats").catch(() => null),
+            API.get("/api/system/stats").catch(() => null),
+        ]);
+        state.stats = stats;
+        state.cache = cache;
+        state.system = system;
+        render();
+    } catch (e) {
+        toast("数据加载失败：" + e.message, "error");
+    } finally {
+        btn.textContent = "↻ 刷新";
+        btn.disabled = false;
+    }
+}
+
+function render() {
+    renderKpi();
+    renderTrend();
+    renderTypes();
+    renderHotCache();
+    renderRuntime();
+}
+
+function renderKpi() {
+    const s = state.stats;
+    const c = state.cache;
+
+    if (s) {
+        setText("kpi-images", fmt.num(s.total_count));
+        setText("kpi-images-hint", `平均 ${fmt.bytes(s.average_size)} · 覆盖率 100%`);
+        setText("kpi-size", fmt.bytes(s.total_size));
+        setText("kpi-avg", fmt.bytes(s.average_size));
+    }
+
+    if (c) {
+        setText("kpi-cache", fmt.num(c.total_count));
+        setText("kpi-cache-hint", `平均 ${fmt.bytes(c.average_size)}`);
+        setText("kpi-hit", fmt.pct(c.hit_rate));
+        setText("kpi-cachesize", fmt.bytes(c.total_size));
+    }
+}
+
+function renderTrend() {
+    const byTime = (state.stats && state.stats.by_time) || [];
+    const path = document.getElementById("trend-line");
+    const area = document.getElementById("trend-area");
+    const dots = document.getElementById("trend-dots");
+
+    if (!byTime.length) {
+        path.setAttribute("d", "");
+        area.setAttribute("d", "");
+        dots.innerHTML = "";
+        return;
+    }
+
+    const W = 640, H = 180;
+    const max = Math.max(...byTime.map((d) => d.count), 1);
+    const step = byTime.length > 1 ? W / (byTime.length - 1) : W;
+
+    const points = byTime.map((d, i) => {
+        const x = byTime.length > 1 ? i * step : W / 2;
+        const y = H - (d.count / max) * (H - 20);
+        return [x, y, d];
+    });
+
+    const d = points.map((p, i) => `${i === 0 ? "M" : "L"}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(" ");
+    path.setAttribute("d", d);
+    area.setAttribute("d", `${d} L${points[points.length - 1][0].toFixed(1)},${H} L${points[0][0].toFixed(1)},${H} Z`);
+
+    // 圆点用 SVG 命名空间创建，避免 innerHTML
+    dots.textContent = "";
+    points.forEach((p) => {
+        const c = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+        c.setAttribute("cx", p[0].toFixed(1));
+        c.setAttribute("cy", p[1].toFixed(1));
+        c.setAttribute("r", "3");
+        c.setAttribute("fill", "#06b6d4");
+        dots.appendChild(c);
+    });
+}
+
+function renderTypes() {
+    const host = document.getElementById("type-bars");
+    const byType = (state.stats && state.stats.by_type) || [];
+
+    if (!byType.length) {
+        host.textContent = "";
+        const empty = document.createElement("div");
+        empty.className = "empty-state";
+        empty.innerHTML = '<div class="icon">▤</div><div class="title">暂无数据</div>';
+        host.appendChild(empty);
+        return;
+    }
+
+    const total = byType.reduce((sum, t) => sum + t.count, 0) || 1;
+    host.textContent = "";
+
+    byType
+        .slice()
+        .sort((a, b) => b.count - a.count)
+        .forEach((t) => {
+            const row = document.createElement("div");
+            row.className = "meter-row";
+
+            const name = document.createElement("span");
+            name.className = "name";
+            name.textContent = fmt.mime(t.mime_type);
+
+            const meter = document.createElement("span");
+            meter.className = "meter";
+            const fill = document.createElement("span");
+            fill.style.width = `${(t.count / total) * 100}%`;
+            meter.appendChild(fill);
+
+            const val = document.createElement("span");
+            val.className = "val";
+            val.textContent = `${fmt.num(t.count)} · ${fmt.bytes(t.total_size)}`;
+
+            row.append(name, meter, val);
+            host.appendChild(row);
+        });
+}
+
+function renderHotCache() {
+    const tbody = document.getElementById("hot-cache-body");
+    const top = (state.cache && state.cache.top_cached) || [];
+
+    tbody.textContent = "";
+    if (!top.length) {
+        const tr = document.createElement("tr");
+        const td = document.createElement("td");
+        td.colSpan = 5;
+        const empty = document.createElement("div");
+        empty.className = "empty-state";
+        empty.innerHTML = '<div class="icon">◔</div><div class="title">暂无缓存条目</div>';
+        td.appendChild(empty);
+        tr.appendChild(td);
+        tbody.appendChild(tr);
+        return;
+    }
+
+    top.slice(0, 8).forEach((item) => {
+        const tr = document.createElement("tr");
+
+        const tdKey = document.createElement("td");
+        const code = document.createElement("code");
+        code.className = "mono";
+        code.style.fontSize = "12px";
+        code.textContent = fmt.hash(item.cache_key, 14);
+        tdKey.appendChild(code);
+
+        const tdParams = document.createElement("td");
+        const badge = document.createElement("span");
+        badge.className = "badge badge-info";
+        badge.textContent = item.transform_params || "原图";
+        tdParams.appendChild(badge);
+
+        const tdSize = document.createElement("td");
+        tdSize.textContent = fmt.bytes(item.file_size);
+
+        const tdAccess = document.createElement("td");
+        tdAccess.textContent = fmt.num(item.access_count);
+
+        const tdHeat = document.createElement("td");
+        tdHeat.appendChild(heatBar(item.heat_score));
+
+        tr.append(tdKey, tdParams, tdSize, tdAccess, tdHeat);
+        tbody.appendChild(tr);
+    });
+}
+
+/** 热度可视化：5 格柱状 */
+function heatBar(score) {
+    const wrap = document.createElement("span");
+    wrap.className = "heat";
+
+    const bars = document.createElement("span");
+    bars.className = "bars";
+    const level = Math.min(5, Math.max(1, Math.ceil(Number(score) || 0)));
+    for (let i = 0; i < 5; i++) {
+        const b = document.createElement("i");
+        b.style.height = `${5 + i * 2.5}px`;
+        if (i < level) b.className = "on";
+        bars.appendChild(b);
+    }
+
+    const txt = document.createElement("span");
+    txt.className = "mono";
+    txt.style.fontSize = "12px";
+    txt.textContent = Number(score || 0).toFixed(1);
+
+    wrap.append(bars, txt);
+    return wrap;
+}
+
+function renderRuntime() {
+    const sys = state.system;
+    const kv = document.getElementById("runtime-kv");
+    if (!sys) return;
+
+    kv.textContent = "";
+    const rows = [
+        ["整体状态", sys.health?.overall === "healthy" ? "正常" : "异常"],
+        ["数据库", sys.health?.database === "healthy" ? "正常" : "异常"],
+        ["监听地址", `${sys.config?.server?.host || "0.0.0.0"}:${sys.config?.server?.port || "—"}`],
+        ["上传目录", sys.config?.storage?.upload_dir || "—"],
+        ["单文件上限", fmt.bytes(sys.config?.storage?.max_file_size)],
+        ["缓存开关", sys.config?.cache?.enable_transform_cache ? "已启用" : "已禁用"],
+        ["缓存上限", `${fmt.num(sys.config?.cache?.max_cache_entries)} 条 / ${fmt.bytes(sys.config?.cache?.max_cache_size)}`],
+        ["采样时间", fmt.time(sys.timestamp * 1000)],
+    ];
+
+    rows.forEach(([k, v]) => {
+        const dt = document.createElement("dt");
+        dt.textContent = k;
+        const dd = document.createElement("dd");
+        dd.textContent = v;
+        kv.append(dt, dd);
+    });
+
+    setText("side-health", sys.health?.overall === "healthy" ? "正常" : "异常");
+    setText("side-addr", `${sys.config?.server?.host || "0.0.0.0"}:${sys.config?.server?.port || "—"}`);
+
+    // 连接池
+    const pool = sys.database_pool || {};
+    const rate = Number(pool.utilization_rate || 0);
+    const poolMeter = document.getElementById("pool-meter");
+    poolMeter.className = "meter" + (rate > 0.85 ? " danger" : rate > 0.6 ? " warn" : "");
+    poolMeter.firstElementChild.style.width = `${Math.min(100, rate * 100)}%`;
+    setText(
+        "pool-val",
+        `${pool.active_connections ?? 0}/${pool.max_connections ?? 0} · ${fmt.pct(rate, 0)}`
+    );
+
+    // 缓存容量
+    const cacheCfg = sys.config?.cache || {};
+    const cacheStats = state.cache || {};
+    const usedBytes = Number(cacheStats.total_size || 0);
+    const maxBytes = Number(cacheCfg.max_cache_size || 0);
+    const usage = maxBytes > 0 ? usedBytes / maxBytes : 0;
+    const cacheMeter = document.getElementById("cache-meter");
+    cacheMeter.className = "meter" + (usage > 0.9 ? " danger" : usage > 0.7 ? " warn" : "");
+    cacheMeter.firstElementChild.style.width = `${Math.min(100, usage * 100)}%`;
+    setText("cache-val", `${fmt.bytes(usedBytes)} / ${fmt.bytes(maxBytes)}`);
+}
+
+function setText(id, text) {
+    const el = document.getElementById(id);
+    if (el) el.textContent = text;
+}
+
+document.getElementById("btn-refresh").addEventListener("click", loadAll);
+document.getElementById("global-search").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && e.target.value.trim()) {
+        location.href = `images.html?q=${encodeURIComponent(e.target.value.trim())}`;
+    }
+});
+
+loadAll();
+setInterval(loadAll, 30000);
+</script>
+</body>
+</html>

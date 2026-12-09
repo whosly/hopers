@@ -50,6 +50,21 @@ SUCCESS_COUNT=0
 FAILED_COUNT=0
 SKIPPED_COUNT=0
 
+# 从 RUSTFLAGS 中剔除 target-cpu 选项
+#
+# target-cpu 决定编译期启用的 CPU 指令集，跨编译时必须由目标架构决定：
+#   native   解析成宿主 CPU（Apple Silicon 上是 apple-m2），与目标架构不兼容时编译失败；
+#   generic  剥掉目标基线特性，aarch64 上会让 ring 的编译期断言失败。
+# 不设 target-cpu 时 Rust 用目标三元组自身的基线，交叉编译与原生构建一致。
+# 用户自己设的其余 RUSTFLAGS 保留。
+strip_target_cpu() {
+    local flags="${RUSTFLAGS:-}"
+    if [[ "$flags" == *target-cpu=* ]]; then
+        flags="$(echo "$flags" | sed 's/-C[[:space:]]*target-cpu=[^ ]*//g')"
+        export RUSTFLAGS="$flags"
+    fi
+}
+
 # 构建函数
 build_target() {
     local target=$1
@@ -68,9 +83,15 @@ build_target() {
     # 交叉编译不能使用 target-cpu=native：native 解析成宿主 CPU
     # （Apple Silicon 上是 apple-m2），与目标架构不兼容时编译直接失败
     # （实测报 "64-bit code requested on a subtarget that doesn't support it"）。
-    # 这里统一用 generic 基线，等同于不指定 target-cpu 时的默认行为，
-    # 产物可在同架构的所有机器上运行。
-    export RUSTFLAGS="-C target-cpu=generic"
+    #
+    # 也不能用 target-cpu=generic 兜底：generic 会剥掉 aarch64 的基线特性
+    # （aes/sha2 等），ring 的编译期断言因此失败
+    # （实测报 "assertion failed: CAPS_STATIC == MIN_STATIC_FEATURES"）。
+    #
+    # 正确做法是去掉 target-cpu：此时 Rust 用目标三元组自身的基线，
+    # 交叉编译与原生构建拿到同一份基线，产物可在同架构所有机器上运行。
+    # 用户自己设的其余 RUSTFLAGS 保留。
+    strip_target_cpu
     
     # 构建
     local build_log=$(mktemp)

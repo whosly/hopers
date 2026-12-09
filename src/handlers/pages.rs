@@ -1,13 +1,13 @@
 //! 页面与静态资源处理器
 //!
-//! 原型文件位于项目根目录的 `prototypes/` 下，通过 `include_str!` 在编译期内嵌，
+//! 前端页面位于项目根目录的 `web/` 下，通过 `include_str!` 在编译期内嵌，
 //! 因此运行时无需额外文件系统读取，部署产物保持单文件二进制。
 //!
 //! 目录约定：
-//! - `prototypes/index.html`      → 产品白皮书首页
-//! - `prototypes/docs/index.html` → API 文档
-//! - `prototypes/admin/*.html`    → 后台控制台各模块
-//! - `prototypes/assets/*`        → 共用样式与脚本
+//! - `web/index.html`       → 产品白皮书首页
+//! - `web/docs/index.html`  → API 文档
+//! - `web/admin/*.html`     → 后台控制台各模块
+//! - `web/assets/*`         → 共用样式与脚本
 
 use axum::{
     extract::{Path, State},
@@ -26,37 +26,37 @@ const SITE_DOCS_PLACEHOLDER: &str = "{{SITE_DOCS}}";
 const SITE_ADMIN_PLACEHOLDER: &str = "{{SITE_ADMIN}}";
 
 /// 产品白皮书首页
-pub const HOME_HTML: &str = include_str!("../../prototypes/index.html");
+pub const HOME_HTML: &str = include_str!("../../web/index.html");
 
 /// API 文档页
-pub const DOCS_HTML: &str = include_str!("../../prototypes/docs/index.html");
+pub const DOCS_HTML: &str = include_str!("../../web/docs/index.html");
 
 /// 后台总览
-pub const ADMIN_DASHBOARD_HTML: &str = include_str!("../../prototypes/admin/index.html");
+pub const ADMIN_DASHBOARD_HTML: &str = include_str!("../../web/admin/index.html");
 
 /// 图片管理
-pub const ADMIN_IMAGES_HTML: &str = include_str!("../../prototypes/admin/images.html");
+pub const ADMIN_IMAGES_HTML: &str = include_str!("../../web/admin/images.html");
 
 /// 缓存管理
-pub const ADMIN_CACHE_HTML: &str = include_str!("../../prototypes/admin/cache.html");
+pub const ADMIN_CACHE_HTML: &str = include_str!("../../web/admin/cache.html");
 
 /// 系统设置
-pub const ADMIN_SETTINGS_HTML: &str = include_str!("../../prototypes/admin/settings.html");
+pub const ADMIN_SETTINGS_HTML: &str = include_str!("../../web/admin/settings.html");
 
 /// 设计令牌与基础组件
-pub const THEME_CSS: &str = include_str!("../../prototypes/assets/theme.css");
+pub const THEME_CSS: &str = include_str!("../../web/assets/theme.css");
 
 /// 首页样式
-pub const HOME_CSS: &str = include_str!("../../prototypes/assets/home.css");
+pub const HOME_CSS: &str = include_str!("../../web/assets/home.css");
 
 /// 后台样式
-pub const ADMIN_CSS: &str = include_str!("../../prototypes/assets/admin.css");
+pub const ADMIN_CSS: &str = include_str!("../../web/assets/admin.css");
 
 /// 文档页样式
-pub const DOCS_CSS: &str = include_str!("../../prototypes/assets/docs.css");
+pub const DOCS_CSS: &str = include_str!("../../web/assets/docs.css");
 
 /// 后台脚本
-pub const ADMIN_JS: &str = include_str!("../../prototypes/assets/admin.js");
+pub const ADMIN_JS: &str = include_str!("../../web/assets/admin.js");
 
 /// 以 HTML 内容类型返回页面
 fn html(body: &'static str, state: &AppState) -> Response {

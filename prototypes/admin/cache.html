@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>缓存管理 · HOPERS 控制台</title>
+<link rel="stylesheet" href="../assets/theme.css">
+<link rel="stylesheet" href="../assets/admin.css">
+</head>
+<body data-site-docs="1">
+<div class="admin-shell">
+
+  <!-- ============ 侧边栏 ============ -->
+  <aside class="admin-sidebar">
+    <a href="../index.html" class="admin-brand">
+      <span class="brand-mark">H</span>
+      <span class="brand-text">
+        <span class="name">HOPERS</span>
+        <span class="env">控制台 v0.4.0</span>
+      </span>
+    </a>
+
+    <nav class="admin-nav">
+      <div class="nav-group">
+        <div class="nav-group-title">运营</div>
+        <a href="index.html" class="nav-item" data-label="总览"><span class="ico">◈</span><span class="label">总览</span></a>
+        <a href="images.html" class="nav-item" data-label="图片管理"><span class="ico">▤</span><span class="label">图片管理</span><span class="tail" id="nav-img-count">—</span></a>
+      </div>
+      <div class="nav-group">
+        <div class="nav-group-title">运维</div>
+        <a href="cache.html" class="nav-item" data-label="缓存管理"><span class="ico">◔</span><span class="label">缓存管理</span><span class="tail" id="nav-cache-count">—</span></a>
+        <a href="settings.html" class="nav-item" data-label="系统设置"><span class="ico">⚙</span><span class="label">系统设置</span></a>
+      </div>
+      <div class="nav-group">
+        <div class="nav-group-title">资源</div>
+        <a href="../docs/index.html" class="nav-item" data-label="API 文档"><span class="ico">◇</span><span class="label">API 文档</span></a>
+        <a href="../index.html" class="nav-item" data-label="产品首页"><span class="ico">◐</span><span class="label">产品首页</span></a>
+      </div>
+    </nav>
+
+    <div class="sidebar-foot">
+      <div class="row"><span>服务状态</span><b id="side-health">检测中…</b></div>
+      <div class="row"><span>监听地址</span><b id="side-addr">—</b></div>
+    </div>
+  </aside>
+
+  <!-- ============ 主区 ============ -->
+  <div class="admin-main">
+    <header class="admin-topbar">
+      <button class="nav-toggle" id="nav-toggle" title="展开/收起导航">☰</button>
+      <div class="crumbs">
+        <span>控制台</span><span class="sep">/</span><span class="cur">缓存管理</span>
+      </div>
+      <div class="topbar-search">
+        <span class="ico">⌕</span>
+        <input class="input" type="search" placeholder="搜索哈希…" id="global-search">
+      </div>
+      <span class="health-pill"><span class="led"></span><span>检测中…</span></span>
+    </header>
+
+    <main class="admin-content">
+      <div class="page-head">
+        <div class="titles">
+          <h1>缓存管理</h1>
+          <p>管理实时转换产物：热度衰减、自动清理与容量维护</p>
+        </div>
+        <div class="actions">
+          <button class="btn btn-secondary btn-sm" id="btn-refresh">↻ 刷新</button>
+          <button class="btn btn-primary btn-sm" id="btn-decay">🧠 热度衰减</button>
+        </div>
+      </div>
+
+      <!-- 指标卡 -->
+      <section class="stat-grid">
+        <div class="stat-card">
+          <div class="stat-top"><span class="stat-ico">◔</span><span class="stat-label">缓存条目</span></div>
+          <div class="stat-value" id="kpi-count">—</div>
+          <div class="stat-hint" id="kpi-count-hint">—</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-top"><span class="stat-ico">◑</span><span class="stat-label">缓存占用</span></div>
+          <div class="stat-value" id="kpi-size">—</div>
+          <div class="stat-hint" id="kpi-size-hint">转换产物总量</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-top"><span class="stat-ico">◐</span><span class="stat-label">命中率</span></div>
+          <div class="stat-value" id="kpi-hit">—</div>
+          <div class="stat-hint">过去 24 小时</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-top"><span class="stat-ico">⇅</span><span class="stat-label">平均体积</span></div>
+          <div class="stat-value" id="kpi-avg">—</div>
+          <div class="stat-hint">单条缓存均值</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-top"><span class="stat-ico">◷</span><span class="stat-label">上次清理</span></div>
+          <div class="stat-value" id="kpi-cleanup" style="font-size:18px">—</div>
+          <div class="stat-hint">自动清理触发时间</div>
+        </div>
+      </section>
+
+      <!-- 缓存条目列表 -->
+      <section class="panel">
+        <div class="panel-head">
+          <h2>热门缓存条目</h2>
+          <span class="sub">按访问次数排序</span>
+          <div class="tools">
+            <a href="images.html" class="btn btn-ghost btn-sm">图片管理 →</a>
+          </div>
+        </div>
+        <div class="panel-body flush">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>缓存键</th>
+                  <th>原图哈希</th>
+                  <th>转换参数</th>
+                  <th>格式</th>
+                  <th>体积</th>
+                  <th>访问</th>
+                  <th>热度</th>
+                  <th>创建时间</th>
+                </tr>
+              </thead>
+              <tbody id="cache-body">
+                <tr><td colspan="8"><div class="empty-state"><span class="spinner"></span></div></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 维护操作 -->
+      <section class="panel">
+        <div class="panel-head">
+          <h2>维护操作</h2>
+          <span class="sub">清理与调优转换缓存</span>
+        </div>
+        <div class="panel-body">
+          <div class="op-grid">
+            <div class="op-card">
+              <div class="head">🤖 自动清理 <span class="badge badge-info">推荐</span></div>
+              <p>仅在缓存空间使用率达到阈值时触发，按热度评分优先淘汰冷数据，尽量保留高频访问的转换结果。</p>
+              <button class="btn btn-primary btn-sm" id="btn-auto-clean">执行自动清理</button>
+            </div>
+
+            <div class="op-card">
+              <div class="head">🧠 热度衰减 <span class="badge badge-warning">维护</span></div>
+              <p>按时间衰减所有缓存条目的热度评分，让久未访问的条目逐步降温，为下一轮清理做准备。</p>
+              <button class="btn btn-secondary btn-sm" id="btn-decay-2">立即衰减</button>
+            </div>
+
+            <div class="op-card">
+              <div class="head">🗑 清空全部缓存 <span class="badge badge-danger">危险</span></div>
+              <p>删除所有转换缓存文件与索引。下次访问会重新生成，不影响原图，但会有一波重建开销。</p>
+              <button class="btn btn-danger btn-sm" id="btn-clear-all">清空缓存</button>
+            </div>
+          </div>
+
+          <div id="op-result" style="margin-top:20px"></div>
+        </div>
+      </section>
+
+      <!-- 策略说明 -->
+      <section class="panel">
+        <div class="panel-head">
+          <h2>清理策略说明</h2>
+        </div>
+        <div class="panel-body">
+          <dl class="kv">
+            <dt>容量阈值</dt>
+            <dd>缓存占用达到配置上限的 90% 时，自动清理开始生效。</dd>
+            <dt>淘汰顺序</dt>
+            <dd>按热度评分升序淘汰，热度越低越先被清除。</dd>
+            <dt>热度衰减</dt>
+            <dd>条目每闲置一个周期，热度评分按衰减系数下调，保证冷数据能被及时识别。</dd>
+            <dt>上限保护</dt>
+            <dd>即使低于阈值，条目总数也不会超过配置的最大条目数。</dd>
+            <dt>原图隔离</dt>
+            <dd>清理只作用于转换产物，原始图片始终保留。</dd>
+          </dl>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<!-- ============ 危险操作确认 ============ -->
+<div class="overlay" id="modal-overlay"></div>
+<div class="modal" id="confirm-modal">
+  <div class="modal-body">
+    <div class="ico danger">🗑</div>
+    <h3 id="confirm-title">确认清空缓存？</h3>
+    <p id="confirm-text">所有转换缓存将被删除，原始图片不受影响。</p>
+  </div>
+  <div class="modal-foot">
+    <button class="btn btn-secondary btn-sm" id="btn-confirm-cancel">取消</button>
+    <button class="btn btn-danger btn-sm" id="btn-confirm-ok">确认执行</button>
+  </div>
+</div>
+
+<script src="../assets/mock.js"></script>
+<script src="../assets/admin.js"></script>
+<script>
+/* --------------------------------------------------------------------------
+   缓存管理
+   -------------------------------------------------------------------------- */
+
+const state = { stats: null, system: null };
+
+async function load() {
+    try {
+        const [stats, system] = await Promise.all([
+            API.get("/api/cache/stats").catch(() => null),
+            API.get("/api/system/stats").catch(() => null),
+        ]);
+        state.stats = stats;
+        state.system = system;
+        render();
+        refreshNavCounts();
+    } catch (e) {
+        toast("加载失败：" + e.message, "error");
+    }
+}
+
+function render() {
+    renderKpi();
+    renderTable();
+    renderMeter();
+}
+
+function renderKpi() {
+    const c = state.stats;
+    if (!c) return;
+
+    setText("kpi-count", fmt.num(c.total_count));
+    setText("kpi-size", fmt.bytes(c.total_size));
+    setText("kpi-hit", fmt.pct(c.hit_rate));
+    setText("kpi-avg", fmt.bytes(c.average_size));
+    setText("kpi-cleanup", c.last_cleanup ? fmt.time(c.last_cleanup) : "从未");
+    setText("kpi-count-hint", `平均 ${fmt.bytes(c.average_size)}`);
+
+    if (state.system) {
+        setText("side-health", state.system.health?.overall === "healthy" ? "正常" : "异常");
+        setText("side-addr", `${state.system.config?.server?.host || "0.0.0.0"}:${state.system.config?.server?.port || "—"}`);
+    }
+}
+
+function renderMeter() {
+    const cfg = state.system?.config?.cache;
+    if (!cfg) return;
+
+    const used = Number(state.stats?.total_size || 0);
+    const maxBytes = Number(cfg.max_cache_size || 0);
+    const usage = maxBytes > 0 ? used / maxBytes : 0;
+
+    const meter = document.getElementById("cache-meter");
+    if (meter) {
+        meter.className = "meter" + (usage > 0.9 ? " danger" : usage > 0.7 ? " warn" : "");
+        meter.firstElementChild.style.width = `${Math.min(100, usage * 100)}%`;
+    }
+    setText("cache-val", `${fmt.bytes(used)} / ${fmt.bytes(maxBytes)}`);
+}
+
+function renderTable() {
+    const tbody = document.getElementById("cache-body");
+    const top = (state.stats && state.stats.top_cached) || [];
+
+    tbody.textContent = "";
+    if (!top.length) {
+        const tr = document.createElement("tr");
+        const td = document.createElement("td");
+        td.colSpan = 8;
+        const empty = document.createElement("div");
+        empty.className = "empty-state";
+        empty.innerHTML = '<div class="icon">◔</div><div class="title">暂无缓存条目</div><div>访问带转换参数的图片链接即可生成缓存</div>';
+        td.appendChild(empty);
+        tr.appendChild(td);
+        tbody.appendChild(tr);
+        return;
+    }
+
+    top.forEach((item) => {
+        const tr = document.createElement("tr");
+
+        const tdKey = document.createElement("td");
+        const code = document.createElement("code");
+        code.className = "mono";
+        code.style.fontSize = "12px";
+        code.textContent = fmt.hash(item.cache_key, 16);
+        tdKey.appendChild(code);
+
+        const tdOrigin = document.createElement("td");
+        const oc = document.createElement("code");
+        oc.className = "mono";
+        oc.style.fontSize = "12px";
+        oc.style.color = "var(--text-muted)";
+        oc.textContent = fmt.hash(item.original_hash, 12);
+        tdOrigin.appendChild(oc);
+
+        const tdParams = document.createElement("td");
+        const badge = document.createElement("span");
+        badge.className = "badge badge-info";
+        badge.textContent = item.transform_params || "原图";
+        tdParams.appendChild(badge);
+
+        const tdMime = document.createElement("td");
+        tdMime.textContent = fmt.mime(item.mime_type);
+
+        const tdSize = document.createElement("td");
+        tdSize.textContent = fmt.bytes(item.file_size);
+
+        const tdAccess = document.createElement("td");
+        tdAccess.textContent = fmt.num(item.access_count);
+
+        const tdHeat = document.createElement("td");
+        tdHeat.appendChild(heatBar(item.heat_score));
+
+        const tdTime = document.createElement("td");
+        tdTime.style.color = "var(--text-muted)";
+        tdTime.style.fontSize = "13px";
+        tdTime.textContent = fmt.time(item.created_at);
+
+        tr.append(tdKey, tdOrigin, tdParams, tdMime, tdSize, tdAccess, tdHeat, tdTime);
+        tbody.appendChild(tr);
+    });
+}
+
+function heatBar(score) {
+    const wrap = document.createElement("span");
+    wrap.className = "heat";
+
+    const bars = document.createElement("span");
+    bars.className = "bars";
+    const level = Math.min(5, Math.max(1, Math.ceil(Number(score) || 0)));
+    for (let i = 0; i < 5; i++) {
+        const b = document.createElement("i");
+        b.style.height = `${5 + i * 2.5}px`;
+        if (i < level) b.className = "on";
+        bars.appendChild(b);
+    }
+
+    const txt = document.createElement("span");
+    txt.className = "mono";
+    txt.style.fontSize = "12px";
+    txt.textContent = Number(score || 0).toFixed(1);
+
+    wrap.append(bars, txt);
+    return wrap;
+}
+
+/* 维护操作 ---------------------------------------------------------------- */
+
+function showResult(title, data, ok = true) {
+    const host = document.getElementById("op-result");
+    host.textContent = "";
+
+    const box = document.createElement("div");
+    box.style.cssText = `padding:14px 16px;border-radius:var(--radius-md);border:1px solid ${
+        ok ? "rgba(16,185,129,0.34)" : "rgba(239,68,68,0.34)"
+    };background:${ok ? "rgba(16,185,129,0.09)" : "rgba(239,68,68,0.09)"}`;
+
+    const h = document.createElement("div");
+    h.style.fontWeight = "700";
+    h.style.fontSize = "13.5px";
+    h.style.marginBottom = "6px";
+    h.textContent = title;
+
+    const p = document.createElement("div");
+    p.style.fontSize = "13px";
+    p.style.color = "var(--text-secondary)";
+    p.style.lineHeight = "1.7";
+    p.textContent = data;
+
+    box.append(h, p);
+    host.appendChild(box);
+}
+
+async function runAutoClean() {
+    const btn = document.getElementById("btn-auto-clean");
+    btn.disabled = true;
+    btn.textContent = "执行中…";
+    try {
+        const r = await API.post("/api/cache/cleanup/auto");
+        showResult("自动清理完成", formatCleanup(r), true);
+        toast("自动清理完成", "success");
+        await load();
+    } catch (e) {
+        showResult("自动清理失败", e.message, false);
+        toast("自动清理失败：" + e.message, "error");
+    } finally {
+        btn.disabled = false;
+        btn.textContent = "执行自动清理";
+    }
+}
+
+async function runDecay(btn) {
+    const original = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = "衰减中…";
+    try {
+        const r = await API.post("/api/cache/decay");
+        showResult("热度衰减完成", `共更新 ${fmt.num(r)} 个缓存条目的热度评分。`, true);
+        toast("热度衰减完成", "success");
+        await load();
+    } catch (e) {
+        showResult("热度衰减失败", e.message, false);
+        toast("热度衰减失败：" + e.message, "error");
+    } finally {
+        btn.disabled = false;
+        btn.textContent = original;
+    }
+}
+
+function formatCleanup(r) {
+    if (!r) return "无数据";
+    const parts = [];
+    if (r.cleaned_count !== undefined) parts.push(`清理 ${fmt.num(r.cleaned_count)} 个条目`);
+    if (r.freed_space !== undefined) parts.push(`释放 ${fmt.bytes(r.freed_space)}`);
+    if (r.duration_ms !== undefined) parts.push(`耗时 ${r.duration_ms} ms`);
+    let s = parts.join(" · ");
+    if (r.applied_policies && r.applied_policies.length) {
+        s += `；生效策略：${r.applied_policies.join("、")}`;
+    }
+    return s || "无数据";
+}
+
+let pendingClear = false;
+
+function openClearModal() {
+    document.getElementById("confirm-title").textContent = "确认清空全部缓存？";
+    document.getElementById("confirm-text").textContent =
+        "所有转换缓存文件与索引将被删除。原始图片不受影响，但下次访问需要重新生成转换结果。";
+    document.getElementById("modal-overlay").classList.add("show");
+    document.getElementById("confirm-modal").classList.add("show");
+}
+
+function closeModal() {
+    document.getElementById("modal-overlay").classList.remove("show");
+    document.getElementById("confirm-modal").classList.remove("show");
+}
+
+async function doClear() {
+    closeModal();
+    try {
+        const r = await API.del("/api/cache/clear");
+        showResult("缓存已清空", formatCleanup(r), true);
+        toast("缓存已清空", "success");
+        await load();
+    } catch (e) {
+        showResult("清空失败", e.message, false);
+        toast("清空失败：" + e.message, "error");
+    }
+}
+
+/* 事件绑定 ---------------------------------------------------------------- */
+
+document.getElementById("btn-refresh").addEventListener("click", load);
+document.getElementById("btn-auto-clean").addEventListener("click", runAutoClean);
+document.getElementById("btn-decay").addEventListener("click", (e) => runDecay(e.currentTarget));
+document.getElementById("btn-decay-2").addEventListener("click", (e) => runDecay(e.currentTarget));
+document.getElementById("btn-clear-all").addEventListener("click", openClearModal);
+document.getElementById("btn-confirm-cancel").addEventListener("click", closeModal);
+document.getElementById("modal-overlay").addEventListener("click", closeModal);
+document.getElementById("btn-confirm-ok").addEventListener("click", doClear);
+document.getElementById("global-search").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && e.target.value.trim()) {
+        location.href = `images.html?q=${encodeURIComponent(e.target.value.trim())}`;
+    }
+});
+document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closeModal();
+});
+
+function setText(id, text) {
+    const el = document.getElementById(id);
+    if (el) el.textContent = text;
+}
+
+load();
+setInterval(load, 20000);
+</script>
+</body>
+</html>
