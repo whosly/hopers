@@ -96,7 +96,7 @@
               <span class="track"></span>
             </label>
           </div>
-          <p class="muted" style="font-size:12.5px;line-height:1.8;margin-top:var(--space-4)">
+          <p class="muted" id="site-switch-hint" style="font-size:12.5px;line-height:1.8;margin-top:var(--space-4)">
             开关保存后立即生效并写回 config.toml。关闭只是收起入口链接，页面本身照常可用；
             控制台的访问控制（登录、鉴权）将在后续安全措施中补上。
           </p>
@@ -179,7 +179,7 @@
           <h2>配置修改说明</h2>
         </div>
         <div class="panel-body">
-          <p class="muted" style="font-size:13.5px;line-height:1.8">
+          <p class="muted" id="config-source-hint" style="font-size:13.5px;line-height:1.8">
             当前版本的配置项来自项目根目录下的 <code class="mono" style="color:var(--brand-cyan)">config.toml</code>，
             除上方「站点入口」两个开关即时生效外，其余配置项修改后需重启服务生效。
             此处用于核对运行中的实际生效值，避免配置漂移导致的排查困难。
@@ -235,6 +235,32 @@ async function saveSiteSwitches() {
     }
 }
 
+/**
+ * 以环境变量方式启动时没有配置文件可写
+ *
+ * 入口开关此时改不动，页面直接把开关置灰并说明改用环境变量，
+ * 不让用户提交后才拿到失败提示。
+ */
+function applyWritableState(writable) {
+    ["sw-docs", "sw-admin"].forEach((id) => {
+        document.getElementById(id).disabled = !writable;
+    });
+
+    if (writable) return;
+
+    document.getElementById("site-switch-hint").innerHTML =
+        '当前以环境变量方式启动，没有配置文件可写，<strong>开关不可在此修改</strong>。' +
+        '请改用环境变量 <code class="mono" style="color:var(--brand-cyan)">HOPERS_SITE__ENABLE_DOCS</code> 与 ' +
+        '<code class="mono" style="color:var(--brand-cyan)">HOPERS_SITE__ENABLE_ADMIN</code>，' +
+        '修改后重启服务生效。';
+
+    document.getElementById("config-source-hint").innerHTML =
+        '当前以环境变量方式启动，配置项由 <code class="mono" style="color:var(--brand-cyan)">HOPERS_</code> ' +
+        '前缀的环境变量提供，嵌套项用双下划线分隔，例如 ' +
+        '<code class="mono" style="color:var(--brand-cyan)">HOPERS_SITE__ENABLE_DOCS=false</code>。' +
+        '修改环境变量后需重启服务生效。此处用于核对运行中的实际生效值，避免配置漂移导致的排查困难。';
+}
+
 function fill(hostId, rows) {
     const host = document.getElementById(hostId);
     host.textContent = "";
@@ -283,6 +309,9 @@ function render() {
     // 站点入口开关
     document.getElementById("sw-docs").checked = site.enable_docs !== false;
     document.getElementById("sw-admin").checked = site.enable_admin !== false;
+
+    // 配置文件可写时才能改开关
+    applyWritableState(cfg.writable !== false);
 
     fill("cfg-server", [
         ["监听主机", server.host || "0.0.0.0"],

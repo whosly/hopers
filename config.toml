@@ -35,7 +35,7 @@ max_file_size = "10MB"
 # 本地文件系统后端（backend = "local" 时生效）
 [storage.local]
 # 存储根目录
-upload_dir = "uploads"
+upload_dir = ".hopers/uploads"
 
 # S3 兼容对象存储后端（backend = "s3" 时生效）
 [storage.s3]
@@ -102,7 +102,7 @@ space_threshold_percent = 0.8
 # 数据库类型: sqlite, postgres, mysql
 database_type = "sqlite"
 # 数据库连接字符串
-connection_string = "sqlite:./data/images.db"
+connection_string = "sqlite:./.hopers/data/images.db"
 # 最大连接数
 max_connections = 20
 # 最小连接数
@@ -115,7 +115,7 @@ idle_timeout = "5m"
 max_lifetime = "30m"
 
 # 数据库连接字符串示例：
-# SQLite: "sqlite:./data/images.db"
+# SQLite: "sqlite:./.hopers/data/images.db"
 # PostgreSQL: "postgres://username:password@localhost:5432/images"
 # MySQL: "mysql://username:password@localhost:3306/images"
 

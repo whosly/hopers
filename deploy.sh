@@ -38,7 +38,7 @@ cd "$(dirname "$0")"
 # --------------------------------------------------------------------------
 # 配置
 # --------------------------------------------------------------------------
-IMAGE="${DEPLOY_IMAGE:-hopers:local}"
+IMAGE="${DEPLOY_IMAGE:-whosly/hopers:local}"
 PORT="${DEPLOY_PORT:-3000}"
 PLATFORM="${DEPLOY_PLATFORM:-}"
 HEALTH_TIMEOUT="${DEPLOY_HEALTH_TIMEOUT:-90}"

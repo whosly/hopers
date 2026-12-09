@@ -6,6 +6,7 @@ use serde_json::json;
 use tracing::info;
 
 use crate::app_state::AppState;
+use crate::config::config_file_path;
 use crate::utils::AppError;
 
 /// 获取当前 Unix 时间戳（秒）
@@ -111,6 +112,9 @@ pub async fn get_system_stats(
                     "max_cache_entries": config.cache.max_cache_entries,
                     "max_cache_size": config.cache.max_cache_size.as_bytes(),
                 },
+                // 运行时配置能否写回文件：以环境变量方式启动时没有配置文件可写，
+                // 设置页据此禁用入口开关，避免用户提交后才报错
+                "writable": config_file_path().is_some(),
                 // 站点入口开关取运行时状态：设置页改过后配置快照已是旧值
                 "site": {
                     "enable_docs": app_state.site().docs_enabled(),

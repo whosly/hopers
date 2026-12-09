@@ -28,17 +28,27 @@ upload_dir="${HOPERS_STORAGE__LOCAL__UPLOAD_DIR:-uploads}"
 cache_dir="${HOPERS_CACHE__CACHE_DIR:-cache}"
 log_dir="${HOPERS_LOGGING__LOG_DIR:-}"
 
-# SQLite 连接串形如 sqlite:./data/images.db,取 ./data 作为数据目录;
-# 非 SQLite 后端不需要本地可写目录
+# SQLite 连接串形如 sqlite:./.hopers/data/images.db,取库文件所在目录;
+# 非 SQLite 后端没有本地库文件,不需要处理
+# 取值先落到变量再匹配:直接在 case 分支体里展开 ${VAR#sqlite:}
+# 会在环境变量未设置时展开成空串,目录就漏掉了
 database_dir=""
-case "${HOPERS_DATABASE__CONNECTION_STRING:-sqlite:./data/images.db}" in
-  sqlite:/*) database_dir="${HOPERS_DATABASE__CONNECTION_STRING#sqlite:}" ;;
-  sqlite:*) database_dir="${HOPERS_DATABASE__CONNECTION_STRING#sqlite:}" ;;
+connection_string="${HOPERS_DATABASE__CONNECTION_STRING:-sqlite:./.hopers/data/images.db}"
+case "$connection_string" in
+  sqlite:*)
+    db_path="${connection_string#sqlite:}"
+    case "$db_path" in
+      # 内存库不落盘,没有目录要处理
+      :memory:*) ;;
+      # 含斜杠时取父目录;不含斜杠时库文件在当前工作目录,无需处理
+      */*)
+        database_dir="${db_path%/*}"
+        # 去掉开头的 ./,避免拼出 /app/./data
+        database_dir="${database_dir#./}"
+        ;;
+    esac
+    ;;
 esac
-if [ -n "$database_dir" ]; then
-  # 连接串给的是库文件路径,取其父目录
-  database_dir=$(dirname "$database_dir")
-fi
 
 # 相对路径按容器工作目录 /app 解析,与应用的工作目录一致
 workdir=/app
