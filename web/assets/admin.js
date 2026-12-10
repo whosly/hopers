@@ -519,7 +519,33 @@ async function refreshNavCounts() {
     }
 }
 
+/**
+ * 密码框明文切换
+ *
+ * 统一绑定到所有带 data-password-toggle 的按钮：
+ * 登录、改密、重置密码页共用同一套结构，新增密码框时照着写即可生效。
+ */
+function initPasswordToggles() {
+    document.querySelectorAll("[data-password-toggle]").forEach((button) => {
+        button.addEventListener("click", () => {
+            const input = button.parentElement.querySelector("input");
+            if (!input) return;
+
+            const visible = input.type === "password";
+            input.type = visible ? "text" : "password";
+            button.setAttribute("aria-pressed", String(visible));
+            // 无障碍标签与图标同步：读屏软件也要知道当前是显示还是隐藏
+            const label = visible ? "隐藏密码" : "显示密码";
+            button.setAttribute("aria-label", label);
+            button.title = label;
+        });
+    });
+}
+
 document.addEventListener("DOMContentLoaded", () => {
+    // 密码框切换属于纯前端交互，公开页面也要执行
+    initPasswordToggles();
+
     // 公开页面的表单由内联脚本处理，跳过依赖会话的初始化：
     // 否则未登录状态下会请求统计与账号接口，产生无意义的 401
     if (isPublicAdminPage()) return;

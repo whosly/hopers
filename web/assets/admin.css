@@ -1953,3 +1953,58 @@
     opacity: 0.5;
     cursor: not-allowed;
 }
+
+/* 密码框明文切换 --------------------------------------------------------- */
+
+.password-field {
+    position: relative;
+}
+
+/* 给右侧的小眼睛留出位置，避免图标压住输入内容 */
+.password-field .input {
+    padding-right: var(--space-7);
+}
+
+.password-toggle {
+    position: absolute;
+    top: 50%;
+    right: var(--space-3);
+    transform: translateY(-50%);
+    display: grid;
+    place-items: center;
+    width: var(--space-6);
+    height: var(--space-6);
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+}
+
+.password-toggle:hover {
+    color: var(--text-primary);
+}
+
+.password-toggle:focus-visible {
+    outline: 2px solid var(--brand-cyan);
+    outline-offset: 2px;
+}
+
+.password-toggle svg {
+    width: 18px;
+    height: 18px;
+}
+
+/* 两个图标都放在按钮里，由 aria-pressed 决定显示哪一个 */
+.password-toggle .icon-eye-off {
+    display: none;
+}
+
+.password-toggle[aria-pressed="true"] .icon-eye {
+    display: none;
+}
+
+.password-toggle[aria-pressed="true"] .icon-eye-off {
+    display: block;
+}
