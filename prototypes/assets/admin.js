@@ -275,6 +275,75 @@ async function initLogout() {
 }
 
 /**
+ * 顶栏账号菜单
+ *
+ * 点击触发按钮展开菜单，点击菜单外部或按 Esc 收起。
+ * 菜单项在顶栏右侧，账号信息与退出登录不再占用侧边栏位置。
+ */
+function initUserMenu() {
+    const menu = document.getElementById("user-menu");
+    const trigger = document.getElementById("user-menu-trigger");
+    const panel = document.getElementById("user-menu-panel");
+    if (!menu || !trigger || !panel) return;
+
+    const setOpen = (open) => {
+        panel.classList.toggle("open", open);
+        trigger.setAttribute("aria-expanded", open ? "true" : "false");
+    };
+
+    trigger.addEventListener("click", (event) => {
+        event.stopPropagation();
+        setOpen(!panel.classList.contains("open"));
+    });
+
+    // 点击菜单外部收起
+    document.addEventListener("click", (event) => {
+        if (!menu.contains(event.target)) setOpen(false);
+    });
+
+    document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") setOpen(false);
+    });
+}
+
+/**
+ * 角色的展示名
+ *
+ * 后端返回的是角色标识（admin），界面显示中文名更易读。
+ */
+const ROLE_LABELS = {
+    admin: "管理员",
+};
+
+/**
+ * 用账号信息填充顶栏菜单
+ *
+ * 拉不到账号信息时保留占位文案：
+ * 菜单本身是入口，隐藏会让用户以为功能不存在。
+ */
+async function initUserMenuProfile() {
+    const nameEl = document.getElementById("user-menu-name");
+    const headName = document.getElementById("user-menu-head-name");
+    const roleEl = document.getElementById("user-menu-role");
+    const avatarEl = document.getElementById("user-menu-avatar");
+    if (!nameEl && !headName) return;
+
+    try {
+        const data = await API.get("/api/auth/account");
+        const username = data.username || "账号";
+        const role = data.role || "";
+
+        if (nameEl) nameEl.textContent = username;
+        if (headName) headName.textContent = username;
+        if (roleEl) roleEl.textContent = ROLE_LABELS[role] || role;
+        // 头像用用户名首字母，中文取首字
+        if (avatarEl) avatarEl.textContent = username.slice(0, 1).toUpperCase();
+    } catch {
+        /* 拉不到就保留占位文案 */
+    }
+}
+
+/**
  * 加载账号信息并按权限点调整界面
  *
  * 拉不到账号信息时不隐藏任何东西：
@@ -435,6 +504,8 @@ document.addEventListener("DOMContentLoaded", () => {
     initNavCollapse();
     initSiteEntries();
     refreshNavCounts();
+    initUserMenu();
+    initUserMenuProfile();
     initPermissions();
     initLogout();
 });

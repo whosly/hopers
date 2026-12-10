@@ -247,13 +247,32 @@ docker compose logs -f
 ```bash
 docker pull crpi-5erijyxypah62cv9.cn-hangzhou.personal.cr.aliyuncs.com/whosly/hopers:latest
 
-docker run --pull always -d \
+docker run --pull always -d  --name hopers \
   -p 13000:3000 \
   -v ./.hopers/uploads:/app/.hopers/uploads \
   -v ./.hopers/cache:/app/.hopers/cache \
   -v ./.hopers/data:/app/.hopers/data \
   -v ./.hopers/logs:/app/.hopers/logs \
   crpi-5erijyxypah62cv9.cn-hangzhou.personal.cr.aliyuncs.com/whosly/hopers:latest
+```
+
+### 内存上限
+
+三种启动方式都能限制容器的最大内存。限额由内核施加（cgroup），超出后容器被 OOM Killer 终止；应用在「系统监控」页读到的内存上限就是这个值。
+
+| 启动方式 | 配置方式 | 示例 |
+|---|---|---|
+| `deploy.sh` | `DEPLOY_MEM_LIMIT` 环境变量 | `DEPLOY_MEM_LIMIT=512m ./deploy.sh up` |
+| `docker compose` | 同一个环境变量 | `DEPLOY_MEM_LIMIT=512m docker compose up -d` |
+| `docker run` | `--memory` 参数 | `docker run --memory=512m ...` |
+
+单位支持 `B` / `K` / `M` / `G`（如 `512m`、`2g`）。不设置表示不限制，容器可用内存跟随宿主机。
+
+`DEPLOY_MEM_LIMIT` 也可以写进 `.env`，compose 会自动读取该变量：
+
+```dotenv
+# 容器内存上限,留空表示不限制
+DEPLOY_MEM_LIMIT=512m
 ```
 
 数据目录统一收在 `.hopers` 下：`uploads`（原图）、`cache`（转换缓存）、`data`（SQLite 库）、`logs`（日志）。容器内路径与宿主机同名，`.hopers/uploads` 这样的相对路径在两边解析到同一个位置，改配置时不用记两套路径。

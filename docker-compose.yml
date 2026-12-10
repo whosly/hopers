@@ -83,6 +83,11 @@ services:
       retries: 3
       start_period: 40s
     restart: unless-stopped
+    # 容器内存上限。留空表示不限制,跟随宿主机可用内存。
+    # 设置后应用在「系统监控」页读到的内存上限就是这里配的值:
+    # 限额由内核施加(cgroup),应用侧读 cgroup 拿到同一个数。
+    # 单位支持 B/K/M/G,例如 512m、2g。
+    mem_limit: ${DEPLOY_MEM_LIMIT:-}
     # 容器停止时给服务留出收尾时间(清理临时文件、落盘缓存)
     stop_grace_period: 15s
     # 容器日志本身也做轮转,避免占满磁盘

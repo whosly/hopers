@@ -100,7 +100,9 @@
 /* 验证码行 */
 .captcha-row {
     display: grid;
-    grid-template-columns: 1fr 140px;
+    /* 验证码按内容宽度排布，输入框吃掉剩余空间。
+       图片原始宽度 168px,列宽给到 170px 留出边框余量 */
+    grid-template-columns: minmax(0, 1fr) 170px;
     gap: var(--space-3);
     align-items: end;
 }
@@ -111,7 +113,9 @@
     border: 1px solid var(--border-default);
     background: var(--bg-input);
     cursor: pointer;
-    object-fit: cover;
+    /* contain 而不是 cover:图片比容器宽,cover 会左右各裁掉一截,
+       首尾字符的笔画被切掉,验证码读不出来 */
+    object-fit: contain;
     width: 100%;
     display: block;
 }

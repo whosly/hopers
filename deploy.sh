@@ -28,6 +28,9 @@
 #   DEPLOY_PORT            宿主机映射端口,默认 3000
 #   DEPLOY_PLATFORM        构建目标平台,默认空(本机架构)
 #   DEPLOY_HEALTH_TIMEOUT  健康检查等待秒数,默认 90
+#   DEPLOY_MEM_LIMIT       容器内存上限,默认空(不限制)
+#                          示例:DEPLOY_MEM_LIMIT=512m
+#                          限制由内核施加,应用在「系统监控」页读到的上限就是它
 #
 # 镜像里不含页面文件:页面在编译期通过 include_str! 内嵌进二进制,
 # 因此 web/ 目录不需要挂载进容器,改页面后重新构建镜像即可。
@@ -42,6 +45,9 @@ IMAGE="${DEPLOY_IMAGE:-whosly/hopers:local}"
 PORT="${DEPLOY_PORT:-3000}"
 PLATFORM="${DEPLOY_PLATFORM:-}"
 HEALTH_TIMEOUT="${DEPLOY_HEALTH_TIMEOUT:-90}"
+# 容器内存上限:留空表示不限制。compose 用同一个变量设置 mem_limit,
+# 这里只负责透传,不在脚本里做单位换算——compose 与 docker 认得 B/K/M/G 后缀。
+MEM_LIMIT="${DEPLOY_MEM_LIMIT:-}"
 COMPOSE_FILE="docker-compose.yml"
 
 # 容器内以 hopers 用户(uid 1000)运行,宿主数据目录必须对该用户可写
@@ -54,6 +60,8 @@ DATA_DIRS=("${DATA_ROOT}/uploads" "${DATA_ROOT}/cache" "${DATA_ROOT}/data" "${DA
 # compose 文件读取这两个变量决定镜像名与端口映射
 export DEPLOY_IMAGE="$IMAGE"
 export DEPLOY_PORT="$PORT"
+# 内存上限同样交给 compose:留空时 compose 不设 mem_limit
+export DEPLOY_MEM_LIMIT="$MEM_LIMIT"
 
 # --------------------------------------------------------------------------
 # 基础函数
@@ -226,6 +234,9 @@ cmd_help() {
   DEPLOY_PORT            宿主机映射端口,默认 3000
   DEPLOY_PLATFORM        构建目标平台,默认空(本机架构)
   DEPLOY_HEALTH_TIMEOUT  健康检查等待秒数,默认 90
+  DEPLOY_MEM_LIMIT       容器内存上限,默认空(不限制)
+                         示例:DEPLOY_MEM_LIMIT=512m
+                         限制由内核施加,应用在「系统监控」页读到的上限就是它
 
 镜像里不含页面文件:页面在编译期通过 include_str! 内嵌进二进制,
 因此 web/ 目录不需要挂载进容器,改页面后重新构建镜像即可。
