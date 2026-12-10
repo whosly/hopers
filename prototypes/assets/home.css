@@ -534,6 +534,19 @@
     overflow-x: auto;
 }
 
+/* 终端内容逐行成块
+
+   行内内容都用 span 承载，浏览器会把源码里的换行折叠成空格，
+   不给每行一个块级容器，输出会全部挤在一行。
+   行内空白要保留（命令提示符与命令之间的空格、输出行的缩进），
+   这里用 pre：保留空白且不在词中间折行——
+   终端窗口的语义是一条命令一行，屏幕放不下时由容器横向滚动，
+   折行会把命令拆成两段，读起来像两条命令。 */
+.terminal-body .terminal-line {
+    display: block;
+    white-space: pre;
+}
+
 .terminal-body .prompt {
     color: var(--color-success);
 }
