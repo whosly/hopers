@@ -652,7 +652,9 @@ captcha_rate_window_seconds = 60
 login_rate_limit = 10
 # 登录尝试限频窗口（秒）
 login_rate_window_seconds = 60
-# 外部访问地址，用于拼装密码重置链接；留空则用请求的 Host 头
+# 外部访问地址，用于拼装密码重置链接。必须带 http:// 或 https://。
+# 留空时找回密码不会发信：相对路径在邮件里打不开也点不了；
+# 不采信请求 Host 头，因为它可以被伪造，会让重置令牌泄露给攻击者域名。
 public_base_url = ""
 # 可信代理地址列表，逗号分隔，支持单个地址与 CIDR 网段
 # 直连地址落在列表内才采信 X-Forwarded-For；留空表示不信任任何代理

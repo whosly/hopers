@@ -249,6 +249,7 @@ docker pull crpi-5erijyxypah62cv9.cn-hangzhou.personal.cr.aliyuncs.com/whosly/ho
 
 docker run --pull always -d  --name hopers \
   -p 13000:3000 \
+  -e HOPERS_AUTH__PUBLIC_BASE_URL=http://你的对外地址:13000 \
   -v ./.hopers/uploads:/app/.hopers/uploads \
   -v ./.hopers/cache:/app/.hopers/cache \
   -v ./.hopers/data:/app/.hopers/data \
@@ -257,7 +258,9 @@ docker run --pull always -d  --name hopers \
   crpi-5erijyxypah62cv9.cn-hangzhou.personal.cr.aliyuncs.com/whosly/hopers:latest
 ```
 
-容器首次启动时会在 `.hopers/config/` 下自动生成一份 `config.toml`，「系统设置」页的站点入口开关可以直接保存。数据目录需要事先存在，Docker 不会自动创建挂载点时目录属主由镜像的入口脚本修正。
+`HOPERS_AUTH__PUBLIC_BASE_URL` 只在找回密码时需要，但必须配：留空或不是绝对地址时找回密码接口直接失败，不会发出链接。容器方式用上面的 `-e` 注入即可，不要求宿主机有 `.env` 文件。
+
+容器首次启动时会在 `.hopers/config/` 下自动生成一份 `config.toml`，「系统设置」页的站点入口开关可以直接保存。也可以把对外地址写进这份文件的 `[auth]` 段 `public_base_url`，改完重启容器。数据目录需要事先存在，Docker 不会自动创建挂载点时目录属主由镜像的入口脚本修正。
 
 ### 内存上限
 
@@ -592,6 +595,8 @@ cargo run --release 2>&1 | grep "初始密码"
 容器重启、镜像更新、重复执行 `deploy.sh up` 都不会重新生成密码：账号只在第一次创建。密码丢了走「找回密码」，需要三样东西：配好 SMTP（`HOPERS_MAIL__*`）、给管理员账号填邮箱（`HOPERS_AUTH__ADMIN_EMAIL`，重置链接发到这个邮箱）、配好对外访问地址（`HOPERS_AUTH__PUBLIC_BASE_URL`）。
 
 `HOPERS_AUTH__PUBLIC_BASE_URL` 必须是带 `http://` 或 `https://` 的绝对地址，例如 `https://img.example.com` 或本地调试用的 `http://localhost:3000`。留空或只填主机名时不会发信：相对路径在邮件里既打不开也点不了。不采信请求 Host 头，因为它可以被伪造，链接指向攻击者域名会泄露重置令牌。邮件同时提供 HTML 正文，重置链接可直接点击，也保留纯文本地址供复制。
+
+这个键三种来源都能配，按场景选一种即可：本地直接运行时写 `config.toml` 的 `[auth] public_base_url`；`docker run` 用 `-e HOPERS_AUTH__PUBLIC_BASE_URL=...`，或用 `--env-file` 指向任意 env 文件（文件名不必是 `.env`）；docker compose 在 `.env` 里设置 `HOPERS_AUTH__PUBLIC_BASE_URL`。环境变量优先级高于 `config.toml`。
 
 管理员邮箱以 `HOPERS_AUTH__ADMIN_EMAIL` 为准，每次启动都会同步到管理员账号：改了配置重启即生效，日志里出现「已将管理员邮箱同步为配置值」。配置留空时不覆盖已有邮箱，避免把能用来找回密码的地址清掉。手工改库里的邮箱会在下次启动被配置值覆盖。
 
