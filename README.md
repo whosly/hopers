@@ -247,6 +247,7 @@ docker compose logs -f
 ```bash
 docker pull crpi-5erijyxypah62cv9.cn-hangzhou.personal.cr.aliyuncs.com/whosly/hopers:latest
 
+# 配置 HOPERS_AUTH__PUBLIC_BASE_URL 的目的是启用找回密码
 docker run --pull always -d  --name hopers \
   -p 13000:3000 \
   -e HOPERS_AUTH__PUBLIC_BASE_URL=http://你的对外地址:13000 \
@@ -260,7 +261,14 @@ docker run --pull always -d  --name hopers \
 
 `HOPERS_AUTH__PUBLIC_BASE_URL` 只在找回密码时需要，但必须配：留空或不是绝对地址时找回密码接口直接失败，不会发出链接。容器方式用上面的 `-e` 注入即可，不要求宿主机有 `.env` 文件。
 
-容器首次启动时会在 `.hopers/config/` 下自动生成一份 `config.toml`，「系统设置」页的站点入口开关可以直接保存。也可以把对外地址写进这份文件的 `[auth]` 段 `public_base_url`，改完重启容器。数据目录需要事先存在，Docker 不会自动创建挂载点时目录属主由镜像的入口脚本修正。
+容器首次启动时会在 `.hopers/config/` 下自动生成一份 `config.toml`，「系统设置」页的站点入口开关可以直接保存。也可以把对外地址写进这份文件的 `[auth]` 段 `public_base_url`，改完重启容器。
+
+```toml
+[auth]
+public_base_url = "http://你的对外地址:13000"
+```
+
+数据目录需要事先存在，Docker 不会自动创建挂载点时目录属主由镜像的入口脚本修正。
 
 ### 内存上限
 
