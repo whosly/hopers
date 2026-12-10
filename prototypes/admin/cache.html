@@ -34,8 +34,6 @@
       </div>
       <div class="nav-group">
         <div class="nav-group-title">资源</div>
-        <a href="account.html" class="nav-item" data-perm="account:view" data-label="账号信息">
-        <a href="#" class="nav-item" id="nav-logout" data-label="退出登录"><span class="ico">⏻</span><span class="label">退出登录</span></a><span class="ico">◑</span><span class="label">账号信息</span></a>
         <a href="../docs/index.html" class="nav-item" data-label="API 文档"><span class="ico">◇</span><span class="label">API 文档</span></a>
         <a href="../index.html" class="nav-item" data-label="产品首页"><span class="ico">◐</span><span class="label">产品首页</span></a>
       </div>
@@ -59,6 +57,26 @@
         <input class="input" type="search" placeholder="搜索哈希…" id="global-search">
       </div>
       <span class="health-pill"><span class="led"></span><span>检测中…</span></span>
+
+      <div class="user-menu" id="user-menu">
+        <button class="user-menu-trigger" id="user-menu-trigger" aria-haspopup="true" aria-expanded="false">
+          <span class="user-menu-avatar" id="user-menu-avatar">◑</span>
+          <span id="user-menu-name">账号</span>
+          <span class="user-menu-caret">▼</span>
+        </button>
+        <div class="user-menu-panel" id="user-menu-panel">
+          <div class="user-menu-head">
+            <div class="user-menu-name" id="user-menu-head-name">—</div>
+            <div class="user-menu-role" id="user-menu-role">—</div>
+          </div>
+          <a class="user-menu-item" href="account.html" id="user-menu-account" data-perm="account:view">
+            <span class="ico">◑</span><span>账号信息</span>
+          </a>
+          <button class="user-menu-item danger" id="nav-logout" type="button">
+            <span class="ico">⏻</span><span>退出登录</span>
+          </button>
+        </div>
+      </div>
     </header>
 
     <main class="admin-content">

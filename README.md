@@ -247,16 +247,49 @@ docker compose logs -f
 ```bash
 docker pull crpi-5erijyxypah62cv9.cn-hangzhou.personal.cr.aliyuncs.com/whosly/hopers:latest
 
-docker run --pull always -d \
+# 配置 HOPERS_AUTH__PUBLIC_BASE_URL 的目的是启用找回密码
+docker run --pull always -d  --name hopers \
   -p 13000:3000 \
+  -e HOPERS_AUTH__PUBLIC_BASE_URL=http://你的对外地址:13000 \
   -v ./.hopers/uploads:/app/.hopers/uploads \
   -v ./.hopers/cache:/app/.hopers/cache \
   -v ./.hopers/data:/app/.hopers/data \
   -v ./.hopers/logs:/app/.hopers/logs \
+  -v ./.hopers/config:/app/.hopers/config \
   crpi-5erijyxypah62cv9.cn-hangzhou.personal.cr.aliyuncs.com/whosly/hopers:latest
 ```
 
-数据目录统一收在 `.hopers` 下：`uploads`（原图）、`cache`（转换缓存）、`data`（SQLite 库）、`logs`（日志）。容器内路径与宿主机同名，`.hopers/uploads` 这样的相对路径在两边解析到同一个位置，改配置时不用记两套路径。
+`HOPERS_AUTH__PUBLIC_BASE_URL` 只在找回密码时需要，但必须配：留空或不是绝对地址时找回密码接口直接失败，不会发出链接。容器方式用上面的 `-e` 注入即可，不要求宿主机有 `.env` 文件。
+
+容器首次启动时会在 `.hopers/config/` 下自动生成一份 `config.toml`，「系统设置」页的站点入口开关可以直接保存。也可以把对外地址写进这份文件的 `[auth]` 段 `public_base_url`，改完重启容器。
+
+```toml
+[auth]
+public_base_url = "http://你的对外地址:13000"
+```
+
+数据目录需要事先存在，Docker 不会自动创建挂载点时目录属主由镜像的入口脚本修正。
+
+### 内存上限
+
+三种启动方式都能限制容器的最大内存。限额由内核施加（cgroup），超出后容器被 OOM Killer 终止；应用在「系统监控」页读到的内存上限就是这个值。
+
+| 启动方式 | 配置方式 | 示例 |
+|---|---|---|
+| `deploy.sh` | `DEPLOY_MEM_LIMIT` 环境变量 | `DEPLOY_MEM_LIMIT=512m ./deploy.sh up` |
+| `docker compose` | 同一个环境变量 | `DEPLOY_MEM_LIMIT=512m docker compose up -d` |
+| `docker run` | `--memory` 参数 | `docker run --memory=512m ...` |
+
+单位支持 `B` / `K` / `M` / `G`（如 `512m`、`2g`）。不设置表示不限制，容器可用内存跟随宿主机。
+
+`DEPLOY_MEM_LIMIT` 也可以写进 `.env`，compose 会自动读取该变量：
+
+```dotenv
+# 容器内存上限,留空表示不限制
+DEPLOY_MEM_LIMIT=512m
+```
+
+数据目录统一收在 `.hopers` 下：`uploads`（原图）、`cache`（转换缓存）、`data`（SQLite 库）、`logs`（日志）、`config`（自动生成的配置文件）。容器内路径与宿主机同名，`.hopers/uploads` 这样的相对路径在两边解析到同一个位置，改配置时不用记两套路径。
 
 首次启动会自动创建管理员账号 `admin`，初始密码是强随机值，**只在启动日志里输出一次**：
 
@@ -392,7 +425,9 @@ curl -F "file=@image.jpg" -F "folder_id=1" http://localhost:3000/upload
 
 ## 配置
 
-首次运行时会自动创建 `config.toml` 配置文件，包含所有配置项的详细说明。修改配置后重启服务即可生效（站点入口两个开关除外，保存即生效）。
+本地运行时会自动创建 `config.toml` 配置文件，包含所有配置项的详细说明。修改配置后重启服务即可生效（站点入口两个开关除外，保存即生效）。
+
+容器部署时同样会自动生成配置文件，落在数据目录的 `config` 子目录下（默认 `.hopers/config/config.toml`），这样「系统设置」页的开关有可写回的目标。
 
 配置有三个来源，同一个键在三处都有时取优先级最高的：
 
@@ -438,6 +473,67 @@ cp .env.example .env
 
 用 docker compose 部署时，`.env` 里的值会注入容器；compose 文件里的默认值形如 `${HOPERS_SERVER__PORT:-3000}`，`.env` 中有对应键时以 `.env` 为准。
 
+## 日志
+
+### 输出位置
+
+| 目标 | 路径 | 格式 | 说明 |
+|------|------|------|------|
+| 控制台 | 标准输出 | 紧凑格式（compact） | 容器里由 `docker logs` 查看 |
+| 文件 | `logging.log_dir` 目录 | JSON 行 | 目录为空时只输出到控制台 |
+
+`logging.log_dir` 默认为 `.hopers/logs`（相对程序工作目录），容器内即 `/app/.hopers/logs`。日志文件名按天轮转：`hopers.<日期>.log`；同一天内超过 `logging.max_log_size`（默认 10MB）再按大小切出 `hopers.<日期>.<序号>.log`。
+
+```bash
+# 容器内看控制台日志
+docker logs -f hopers
+
+# 看落盘的 JSON 日志
+tail -f .hopers/logs/hopers.$(date -u +%F).log
+```
+
+### 控制台格式
+
+每行一条，字段依次为时间戳、级别、消息正文：
+
+```text
+2026-12-10T08:37:37.787219Z  INFO 启动图床服务...
+2026-12-10T08:37:37.788145Z  INFO 200  GET | 127.0.0.1       |    2ms | /health
+```
+
+访问日志的字段含义：
+
+| 字段 | 说明 |
+|------|------|
+| 状态码 | HTTP 响应状态码 |
+| 方法 | 请求方法 |
+| 客户端 IP | 由统一解析器得到，代理场景下取可信转发头 |
+| 耗时 | 单位随量级在 `ms` / `µs` / `ns` 之间切换 |
+| 路径 | 请求 URI |
+
+列之间用 `|` 分隔，状态码与方法右对齐、客户端 IP 左对齐，便于按列查看。耗时不足 1ms 时输出 `µs`，不足 1µs 时输出 `ns`。
+
+颜色由 `logging.enable_color` 控制，且只在标准输出是终端时生效：输出被重定向到文件、管道或日志采集器时不输出颜色序列，避免转义码干扰日志内容。
+
+### 文件格式
+
+每行一个 JSON 对象，便于用 `jq` 等工具处理：
+
+```json
+{"timestamp":"2026-12-10T08:37:37.787219Z","level":"INFO","fields":{"message":"启动图床服务..."},"target":"hopers::server"}
+```
+
+`level` 是日志级别，`fields.message` 是正文，`target` 是产生日志的模块。文件里不含颜色转义码。
+
+### 配置项
+
+| `config.toml` | 环境变量 | 默认值 | 说明 |
+|---|---|---|---|
+| `logging.level` | `HOPERS_LOGGING__LEVEL` | `info` | 级别：trace / debug / info / warn / error |
+| `logging.enable_color` | `HOPERS_LOGGING__ENABLE_COLOR` | `true` | 是否允许着色，标准输出不是终端时自动关闭 |
+| `logging.log_dir` | `HOPERS_LOGGING__LOG_DIR` | `.hopers/logs` | 日志目录，留空表示只输出到控制台 |
+| `logging.max_log_size` | `HOPERS_LOGGING__MAX_LOG_SIZE` | `10MB` | 单文件大小上限，0 表示只按天轮转 |
+
 ## 站点入口开关
 
 `config.toml` 的 `[site]` 段决定首页展示哪些入口：
@@ -449,7 +545,7 @@ cp .env.example .env
 
 开关只收起入口链接，对应页面仍可直接访问（控制台本身需要登录才能进入）。开关可在「系统设置」页调整，保存后立即生效并写回 `config.toml`；也可以直接改配置文件后重启服务。
 
-以环境变量方式启动（容器内没有配置文件）时没有文件可写，「系统设置」页的开关置灰不可点，改用环境变量 `HOPERS_SITE__ENABLE_DOCS` 与 `HOPERS_SITE__ENABLE_ADMIN`，重启服务生效。
+容器部署时，程序会在数据目录下自动生成一份 `config.toml`（默认 `.hopers/config/config.toml`），因此「系统设置」页的开关可以正常保存。配置来源的优先级不变：环境变量 > `.env` > `config.toml`。需要用环境变量强制固定开关时，设置 `HOPERS_SITE__ENABLE_DOCS` 与 `HOPERS_SITE__ENABLE_ADMIN`；此时环境变量会覆盖页面上保存的值。
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
@@ -504,9 +600,13 @@ docker compose logs 2>&1 | grep "初始密码"
 cargo run --release 2>&1 | grep "初始密码"
 ```
 
-容器重启、镜像更新、重复执行 `deploy.sh up` 都不会重新生成密码：账号只在第一次创建。密码丢了走「找回密码」，需要先配好 SMTP（`HOPERS_MAIL__*`）并给管理员账号填上邮箱（`HOPERS_AUTH__ADMIN_EMAIL`，重置链接发到这个邮箱）。
+容器重启、镜像更新、重复执行 `deploy.sh up` 都不会重新生成密码：账号只在第一次创建。密码丢了走「找回密码」，需要三样东西：配好 SMTP（`HOPERS_MAIL__*`）、给管理员账号填邮箱（`HOPERS_AUTH__ADMIN_EMAIL`，重置链接发到这个邮箱）、配好对外访问地址（`HOPERS_AUTH__PUBLIC_BASE_URL`）。
 
-管理员邮箱在首次启动时写入账号。如果启动时没填，之后补上配置再重启即可补写（只补空邮箱，不覆盖已有地址），日志里会出现「已为管理员账号补写邮箱」。
+`HOPERS_AUTH__PUBLIC_BASE_URL` 必须是带 `http://` 或 `https://` 的绝对地址，例如 `https://img.example.com` 或本地调试用的 `http://localhost:3000`。留空或只填主机名时不会发信：相对路径在邮件里既打不开也点不了。不采信请求 Host 头，因为它可以被伪造，链接指向攻击者域名会泄露重置令牌。邮件同时提供 HTML 正文，重置链接可直接点击，也保留纯文本地址供复制。
+
+这个键三种来源都能配，按场景选一种即可：本地直接运行时写 `config.toml` 的 `[auth] public_base_url`；`docker run` 用 `-e HOPERS_AUTH__PUBLIC_BASE_URL=...`，或用 `--env-file` 指向任意 env 文件（文件名不必是 `.env`）；docker compose 在 `.env` 里设置 `HOPERS_AUTH__PUBLIC_BASE_URL`。环境变量优先级高于 `config.toml`。
+
+管理员邮箱以 `HOPERS_AUTH__ADMIN_EMAIL` 为准，每次启动都会同步到管理员账号：改了配置重启即生效，日志里出现「已将管理员邮箱同步为配置值」。配置留空时不覆盖已有邮箱，避免把能用来找回密码的地址清掉。手工改库里的邮箱会在下次启动被配置值覆盖。
 
 | 接口 | 说明 |
 |------|------|

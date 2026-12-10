@@ -158,7 +158,7 @@ pub async fn run_server() -> Result<(), Box<dyn std::error::Error>> {
     let session_cleanup_task = start_session_cleanup_task(app_state.clone());
 
     // 首次启动时创建初始管理员
-    // 账号已存在时这一步是空操作：容器重启不会重复创建
+    // 账号已存在时只按配置同步邮箱：不重建账号、不重新生成密码
     if let Err(e) = services::auth_service::ensure_admin_account(
         app_state.db_pool().get_connection().as_ref(),
         config,

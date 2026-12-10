@@ -314,19 +314,21 @@
         <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
         <span class="hero-panel-title">hopers — quickstart</span>
       </div>
-      <div class="terminal-body"><span class="prompt">$</span> <span class="cmd">git clone https://github.com/whosly/hopers.git && cd hopers</span>
-<span class="prompt">$</span> <span class="cmd">cargo build --release</span>
-<span class="out">   Compiling hopers v0.4.0</span>
-<span class="out">    Finished release profile [optimized] target(s) in 1m 45s</span>
-<span class="prompt">$</span> <span class="cmd">./target/release/hopers</span>
-<span class="hl">   图床服务已启动，监听地址: http://0.0.0.0:3000</span>
-<span class="ok">   数据库迁移完成 · 缓存目录就绪</span>
+      <div class="terminal-body">
+        <div class="terminal-line"><span class="prompt">$</span> <span class="cmd">git clone https://github.com/whosly/hopers.git && cd hopers</span></div>
+        <div class="terminal-line"><span class="prompt">$</span> <span class="cmd">cargo build --release</span></div>
+        <div class="terminal-line"><span class="out">   Compiling hopers v0.4.0</span></div>
+        <div class="terminal-line"><span class="out">    Finished release profile [optimized] target(s) in 1m 45s</span></div>
+        <div class="terminal-line"><span class="prompt">$</span> <span class="cmd">./target/release/hopers</span></div>
+        <div class="terminal-line"><span class="hl">   图床服务已启动，监听地址: http://0.0.0.0:3000</span></div>
+        <div class="terminal-line"><span class="ok">   数据库迁移完成 · 缓存目录就绪</span></div>
 
-<span class="prompt">$</span> <span class="cmd">curl -F "file=@photo.png" http://localhost:3000/upload</span>
-<span class="out">   {"success":true,"data":{"hash":"0785a2c4...","mime_type":"image/png"}}</span>
+        <div class="terminal-line"><span class="prompt">$</span> <span class="cmd">curl -F "file=@photo.png" http://localhost:3000/upload</span></div>
+        <div class="terminal-line"><span class="out">   {"success":true,"data":{"hash":"0785a2c4...","mime_type":"image/png"}}</span></div>
 
-<span class="prompt">$</span> <span class="cmd">curl -o small.webp "http://localhost:3000/images/0785a2c4...@w800_webp_q80"</span>
-<span class="ok">   已转换并缓存：7858B → 284B</span></div>
+        <div class="terminal-line"><span class="prompt">$</span> <span class="cmd">curl -o small.webp "http://localhost:3000/images/0785a2c4...@w800_webp_q80"</span></div>
+        <div class="terminal-line"><span class="ok">   已转换并缓存：7858B → 284B</span></div>
+      </div>
     </div>
 
     <div class="deploy-grid" style="margin-top: var(--space-6);">

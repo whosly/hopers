@@ -34,8 +34,6 @@
       </div>
       <div class="nav-group">
         <div class="nav-group-title">资源</div>
-        <a href="account.html" class="nav-item" data-perm="account:view" data-label="账号信息">
-        <a href="#" class="nav-item" id="nav-logout" data-label="退出登录"><span class="ico">⏻</span><span class="label">退出登录</span></a><span class="ico">◑</span><span class="label">账号信息</span></a>
         <a href="../docs/index.html" class="nav-item" data-label="API 文档"><span class="ico">◇</span><span class="label">API 文档</span></a>
         <a href="../index.html" class="nav-item" data-label="产品首页"><span class="ico">◐</span><span class="label">产品首页</span></a>
       </div>
@@ -59,6 +57,26 @@
         <input class="input" type="search" placeholder="搜索哈希…" id="global-search">
       </div>
       <span class="health-pill"><span class="led"></span><span>检测中…</span></span>
+
+      <div class="user-menu" id="user-menu">
+        <button class="user-menu-trigger" id="user-menu-trigger" aria-haspopup="true" aria-expanded="false">
+          <span class="user-menu-avatar" id="user-menu-avatar">◑</span>
+          <span id="user-menu-name">账号</span>
+          <span class="user-menu-caret">▼</span>
+        </button>
+        <div class="user-menu-panel" id="user-menu-panel">
+          <div class="user-menu-head">
+            <div class="user-menu-name" id="user-menu-head-name">—</div>
+            <div class="user-menu-role" id="user-menu-role">—</div>
+          </div>
+          <a class="user-menu-item" href="account.html" id="user-menu-account" data-perm="account:view">
+            <span class="ico">◑</span><span>账号信息</span>
+          </a>
+          <button class="user-menu-item danger" id="nav-logout" type="button">
+            <span class="ico">⏻</span><span>退出登录</span>
+          </button>
+        </div>
+      </div>
     </header>
 
     <main class="admin-content">
@@ -101,7 +119,7 @@
           </div>
           <p class="muted" id="site-switch-hint" style="font-size:12.5px;line-height:1.8;margin-top:var(--space-4)">
             开关保存后立即生效并写回 config.toml。关闭只是收起入口链接，页面本身照常可用；
-            控制台的访问控制（登录、鉴权）将在后续安全措施中补上。
+            控制台本身需要登录才能进入，未登录访问会跳转到登录页。
           </p>
         </div>
       </section>
@@ -239,10 +257,10 @@ async function saveSiteSwitches() {
 }
 
 /**
- * 以环境变量方式启动时没有配置文件可写
+ * 配置文件不可写时的处理
  *
- * 入口开关此时改不动，页面直接把开关置灰并说明改用环境变量，
- * 不让用户提交后才拿到失败提示。
+ * 配置文件生成失败（例如数据目录不可写）时入口开关改不动，
+ * 页面直接把开关置灰并说明改用环境变量，不让用户提交后才拿到失败提示。
  */
 function applyWritableState(writable) {
     ["sw-docs", "sw-admin"].forEach((id) => {
@@ -252,13 +270,13 @@ function applyWritableState(writable) {
     if (writable) return;
 
     document.getElementById("site-switch-hint").innerHTML =
-        '当前以环境变量方式启动，没有配置文件可写，<strong>开关不可在此修改</strong>。' +
+        '当前没有可写的配置文件，<strong>开关不可在此修改</strong>。' +
         '请改用环境变量 <code class="mono" style="color:var(--brand-cyan)">HOPERS_SITE__ENABLE_DOCS</code> 与 ' +
         '<code class="mono" style="color:var(--brand-cyan)">HOPERS_SITE__ENABLE_ADMIN</code>，' +
         '修改后重启服务生效。';
 
     document.getElementById("config-source-hint").innerHTML =
-        '当前以环境变量方式启动，配置项由 <code class="mono" style="color:var(--brand-cyan)">HOPERS_</code> ' +
+        '当前没有可写的配置文件，配置项由 <code class="mono" style="color:var(--brand-cyan)">HOPERS_</code> ' +
         '前缀的环境变量提供，嵌套项用双下划线分隔，例如 ' +
         '<code class="mono" style="color:var(--brand-cyan)">HOPERS_SITE__ENABLE_DOCS=false</code>。' +
         '修改环境变量后需重启服务生效。此处用于核对运行中的实际生效值，避免配置漂移导致的排查困难。';

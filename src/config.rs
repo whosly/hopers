@@ -9,9 +9,21 @@ static CONFIG: OnceLock<AppConfig> = OnceLock::new();
 
 /// 运行时使用的配置文件路径
 ///
-/// 以环境变量方式启动（容器内）时没有配置文件，此处为空，
-/// 系统设置页也就无法把开关回写到文件。
+/// 配置文件不存在时（例如容器内首次启动），程序会按模板自动生成一份，
+/// 此处记录生成的位置，系统设置页据此把开关回写到文件。
 static CONFIG_PATH: OnceLock<PathBuf> = OnceLock::new();
+
+/// 配置文件路径的环境变量名
+///
+/// 显式指定配置文件位置时使用；不设置时按默认路径查找，
+/// 容器内自动生成的配置文件落在数据目录下。
+const CONFIG_FILE_ENV: &str = "HOPERS_CONFIG_FILE";
+
+/// 容器内自动生成配置文件的默认位置
+///
+/// 放在数据目录的 config 子目录下：该目录已挂载到宿主机，
+/// 容器重建后配置不会丢；程序只需在父目录可写即可新建文件。
+const CONTAINER_CONFIG_PATH: &str = ".hopers/config/config.toml";
 
 /// 应用配置结构体
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -337,6 +349,10 @@ pub struct AuthConfig {
     /// 登录尝试频率限制窗口（秒）
     pub login_rate_window_seconds: u64,
     /// 外部访问地址，用于拼装密码重置链接
+    ///
+    /// 必须是带 http:// 或 https:// 的绝对地址。留空时找回密码会发信失败：
+    /// 相对路径在邮件里既打不开也点不了。不采信请求 Host 头——它可伪造，
+    /// 链接指向攻击者域名会泄露令牌。
     #[serde(default)]
     pub public_base_url: String,
     /// 可信代理地址列表，逗号分隔
@@ -384,7 +400,9 @@ impl Default for AppConfig {
             logging: LoggingConfig {
                 level: "info".to_string(),
                 enable_color: true,
-                log_dir: "".to_string(),        // 默认只输出到控制台
+                // 默认写入数据目录下的 logs 子目录：控制台之外还落一份文件，
+                // 容器部署时该目录已被挂载到宿主机，排查问题不用进容器
+                log_dir: ".hopers/logs".to_string(),
                 max_log_size: ByteSize::mb(10), // 10MB
             },
             cache: CacheConfig {
@@ -516,8 +534,9 @@ secret_access_key = ""
 level = "info"
 # 是否启用日志颜色
 enable_color = true
-# 日志目录路径（留空表示只输出到控制台）
-log_dir = ""
+# 日志目录路径。相对路径按程序工作目录解析,容器内即 /app 下同名目录。
+# 留空表示只输出到控制台,不落文件。
+log_dir = ".hopers/logs"
 # 日志文件大小限制（0表示仅按天轮转）
 max_log_size = "10MB"
 
@@ -633,7 +652,9 @@ captcha_rate_window_seconds = 60
 login_rate_limit = 10
 # 登录尝试限频窗口（秒）
 login_rate_window_seconds = 60
-# 外部访问地址，用于拼装密码重置链接；留空则用请求的 Host 头
+# 外部访问地址，用于拼装密码重置链接。必须带 http:// 或 https://。
+# 留空时找回密码不会发信：相对路径在邮件里打不开也点不了；
+# 不采信请求 Host 头，因为它可以被伪造，会让重置令牌泄露给攻击者域名。
 public_base_url = ""
 # 可信代理地址列表，逗号分隔，支持单个地址与 CIDR 网段
 # 直连地址落在列表内才采信 X-Forwarded-For；留空表示不信任任何代理
@@ -702,9 +723,11 @@ trusted_proxies = "127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
                                 .is_ok_and(|content| content.contains("docker")));
 
                     if is_container {
-                        // 容器环境，使用环境变量配置（如果有的话），否则使用默认配置
+                        // 容器环境：以环境变量为主，同时自动生成一份配置文件。
+                        // 配置文件是「系统设置-站点入口」开关的写入目标，
+                        // 没有它就只能改环境变量，功能上等于被禁用。
                         eprintln!("🐳 检测到容器环境，使用环境变量配置启动");
-                        Self::load_from_env_only()?
+                        Self::init_in_container()?
                     } else {
                         // 非容器环境，创建默认配置文件后退出
                         let config_file_path = "config.toml";
@@ -739,6 +762,52 @@ trusted_proxies = "127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
             .map_err(|_| AppError::Internal("配置已被初始化".to_string()))?;
 
         Ok(())
+    }
+
+    /// 容器环境下的配置初始化
+    ///
+    /// 容器里没有人维护配置文件，但「系统设置-站点入口」的开关需要一个可写回
+    /// 的目标，否则该功能在容器里等于被禁用。这里生成一份默认配置，
+    /// 加载时它作为最低优先级的来源（环境变量仍然优先）：
+    /// 环境变量决定的值照旧生效，文件里独有的值（如站点开关）也能读出来，
+    /// 开关改完能存住，下次启动也读得到。
+    fn init_in_container() -> Result<Self, AppError> {
+        let config_path = std::env::var(CONFIG_FILE_ENV)
+            .ok()
+            .filter(|p| !p.trim().is_empty())
+            .unwrap_or_else(|| CONTAINER_CONFIG_PATH.to_string());
+
+        // 配置文件所在目录可能还没建出来，先建目录再写文件
+        if let Some(dir) = Path::new(&config_path).parent()
+            && !dir.as_os_str().is_empty()
+        {
+            std::fs::create_dir_all(dir).map_err(|e| {
+                AppError::Internal(format!("创建配置目录 {} 失败: {}", dir.display(), e))
+            })?;
+        }
+
+        if !Path::new(&config_path).exists() {
+            match Self::create_default_config_file(&config_path) {
+                Ok(()) => eprintln!("✅ 已自动生成配置文件: {}", config_path),
+                Err(e) => eprintln!("⚠️  自动生成配置文件失败（站点入口开关将不可写回）: {}", e),
+            }
+        }
+
+        // 生成失败时降级为纯环境变量模式：功能可用，只是开关不能落盘
+        if !Path::new(&config_path).exists() {
+            return Self::load_from_env_only();
+        }
+
+        record_config_path(&config_path);
+
+        // 配置文件读不出来时不阻断启动：容器里环境变量仍能配出可用的服务
+        match Self::load_from_file(&config_path) {
+            Ok(config) => Ok(config),
+            Err(e) => {
+                eprintln!("⚠️  读取配置文件失败，改用环境变量配置: {}", e);
+                Self::load_from_env_only()
+            }
+        }
     }
 
     /// 获取全局配置
@@ -881,7 +950,7 @@ pub fn config_file_path() -> Option<&'static Path> {
 /// 只改写 `[site]` 段内的两个布尔项，文件其余内容（含注释）原样保留。
 pub fn write_site_flags(enable_docs: bool, enable_admin: bool) -> Result<(), AppError> {
     let path = config_file_path().ok_or_else(|| {
-        AppError::Internal("当前以环境变量方式启动，没有配置文件可供写入".to_string())
+        AppError::Internal("当前没有可写的配置文件，无法保存站点入口开关".to_string())
     })?;
 
     let content = std::fs::read_to_string(path)?;
@@ -1243,7 +1312,11 @@ port = 3000
         }
     }
 
-    /// 断言 dotenv 文件能解析，且每个键都带 `HOPERS_` 前缀
+    /// 断言 dotenv 文件能解析，且键名合法
+    ///
+    /// 键分两类：`HOPERS_` 前缀的是应用配置项，会被反序列化进配置结构；
+    /// `DEPLOY_` 前缀的是编排层变量（镜像名、端口、内存上限等），
+    /// 由 deploy.sh 与 compose 读取，不进配置结构，因此不受前缀约束。
     fn assert_dotenv_parses(path: &std::path::Path, name: &str) {
         let content = std::fs::read_to_string(path)
             .unwrap_or_else(|e| panic!("读取 {} 失败: {}", path.display(), e));
@@ -1256,8 +1329,8 @@ port = 3000
             match entry {
                 Ok((key, _)) => {
                     assert!(
-                        key.starts_with("HOPERS_"),
-                        "{} 里的键 {} 不带 HOPERS_ 前缀",
+                        key.starts_with("HOPERS_") || key.starts_with("DEPLOY_"),
+                        "{} 里的键 {} 既不带 HOPERS_ 前缀也不带 DEPLOY_ 前缀",
                         name,
                         key
                     );
@@ -1386,6 +1459,53 @@ max_age = \"1y\"
         );
         assert_eq!(parse_config_key("# 只有注释\n"), None);
         assert_eq!(parse_config_key("[site]\n"), None);
+    }
+
+    /// 自动生成的默认配置文件本身要能被配置加载器读出来
+    ///
+    /// 容器内没有人工维护的配置文件，程序按模板生成后直接用它当配置来源：
+    /// 生成的文件读不出来，服务就只能退回环境变量模式，站点开关不可写回。
+    #[test]
+    fn generated_default_config_is_loadable() {
+        let dir = temp_dir("generated-config");
+        let path = dir.join("config.toml");
+
+        AppConfig::create_default_config_file(&path.to_string_lossy()).expect("生成默认配置失败");
+
+        let settings = build_settings(&path.to_string_lossy(), "", empty_env_source())
+            .expect("默认配置加载失败");
+
+        let server: ServerProbe = section(&settings, "server");
+        let site: SiteProbe = section(&settings, "site");
+
+        assert_eq!(server.port, 3000);
+        assert!(site.enable_docs);
+    }
+
+    /// 站点开关写回默认配置后，改动能被重新读出
+    ///
+    /// 覆盖「写回文件 → 下次启动读回」这条链路：
+    /// 只有写入的文件内容正确，重启后开关才会保持用户设置的值。
+    #[test]
+    fn site_flags_survive_write_back() {
+        let dir = temp_dir("site-write-back");
+        let path = dir.join("config.toml");
+
+        AppConfig::create_default_config_file(&path.to_string_lossy()).expect("生成默认配置失败");
+
+        let updated = update_site_section(
+            &std::fs::read_to_string(&path).expect("读取默认配置失败"),
+            false,
+            true,
+        );
+        std::fs::write(&path, updated).expect("写回配置失败");
+
+        let settings = build_settings(&path.to_string_lossy(), "", empty_env_source())
+            .expect("写回后的配置加载失败");
+
+        let site: SiteProbe = section(&settings, "site");
+
+        assert!(!site.enable_docs);
     }
 
     /// 存储配置分成三段，`[storage.local]` 与 `[storage.s3]` 各自独立，

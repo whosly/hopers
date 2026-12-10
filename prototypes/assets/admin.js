@@ -4,6 +4,27 @@
    ========================================================================== */
 
 /* --------------------------------------------------------------------------
+   公开页面
+   -------------------------------------------------------------------------- */
+
+/**
+ * 不需要登录的后台页面
+ *
+ * 这些页面的表单由各自的内联脚本处理，不依赖会话态初始化。
+ * 会话失效时也不能从这些页面跳登录：找回页会请求需要登录的统计接口，
+ * 未登录拿到 401 后被弹回登录页，用户就进不了找回流程。
+ */
+const PUBLIC_ADMIN_PAGES = [
+    "/admin/login",
+    "/admin/forgot-password",
+    "/admin/reset-password",
+];
+
+function isPublicAdminPage() {
+    return PUBLIC_ADMIN_PAGES.includes(location.pathname);
+}
+
+/* --------------------------------------------------------------------------
    API 封装
    -------------------------------------------------------------------------- */
 
@@ -192,10 +213,11 @@ async function copyText(text, label = "已复制到剪贴板") {
 /**
  * 跳登录页
  *
- * 已在登录页时不再跳：避免跳转循环。
+ * 公开页面不跳：这些页面在未登录状态下也会拿到 401，
+ * 跳回登录页会让找回密码流程无法进行。
  */
 function redirectToLogin() {
-    if (location.pathname === "/admin/login") return;
+    if (isPublicAdminPage()) return;
     location.href = "/admin/login";
 }
 
@@ -272,6 +294,75 @@ async function initLogout() {
         }
         location.href = "/admin/login";
     });
+}
+
+/**
+ * 顶栏账号菜单
+ *
+ * 点击触发按钮展开菜单，点击菜单外部或按 Esc 收起。
+ * 菜单项在顶栏右侧，账号信息与退出登录不再占用侧边栏位置。
+ */
+function initUserMenu() {
+    const menu = document.getElementById("user-menu");
+    const trigger = document.getElementById("user-menu-trigger");
+    const panel = document.getElementById("user-menu-panel");
+    if (!menu || !trigger || !panel) return;
+
+    const setOpen = (open) => {
+        panel.classList.toggle("open", open);
+        trigger.setAttribute("aria-expanded", open ? "true" : "false");
+    };
+
+    trigger.addEventListener("click", (event) => {
+        event.stopPropagation();
+        setOpen(!panel.classList.contains("open"));
+    });
+
+    // 点击菜单外部收起
+    document.addEventListener("click", (event) => {
+        if (!menu.contains(event.target)) setOpen(false);
+    });
+
+    document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") setOpen(false);
+    });
+}
+
+/**
+ * 角色的展示名
+ *
+ * 后端返回的是角色标识（admin），界面显示中文名更易读。
+ */
+const ROLE_LABELS = {
+    admin: "管理员",
+};
+
+/**
+ * 用账号信息填充顶栏菜单
+ *
+ * 拉不到账号信息时保留占位文案：
+ * 菜单本身是入口，隐藏会让用户以为功能不存在。
+ */
+async function initUserMenuProfile() {
+    const nameEl = document.getElementById("user-menu-name");
+    const headName = document.getElementById("user-menu-head-name");
+    const roleEl = document.getElementById("user-menu-role");
+    const avatarEl = document.getElementById("user-menu-avatar");
+    if (!nameEl && !headName) return;
+
+    try {
+        const data = await API.get("/api/auth/account");
+        const username = data.username || "账号";
+        const role = data.role || "";
+
+        if (nameEl) nameEl.textContent = username;
+        if (headName) headName.textContent = username;
+        if (roleEl) roleEl.textContent = ROLE_LABELS[role] || role;
+        // 头像用用户名首字母，中文取首字
+        if (avatarEl) avatarEl.textContent = username.slice(0, 1).toUpperCase();
+    } catch {
+        /* 拉不到就保留占位文案 */
+    }
 }
 
 /**
@@ -428,13 +519,45 @@ async function refreshNavCounts() {
     }
 }
 
+/**
+ * 密码框明文切换
+ *
+ * 统一绑定到所有带 data-password-toggle 的按钮：
+ * 登录、改密、重置密码页共用同一套结构，新增密码框时照着写即可生效。
+ */
+function initPasswordToggles() {
+    document.querySelectorAll("[data-password-toggle]").forEach((button) => {
+        button.addEventListener("click", () => {
+            const input = button.parentElement.querySelector("input");
+            if (!input) return;
+
+            const visible = input.type === "password";
+            input.type = visible ? "text" : "password";
+            button.setAttribute("aria-pressed", String(visible));
+            // 无障碍标签与图标同步：读屏软件也要知道当前是显示还是隐藏
+            const label = visible ? "隐藏密码" : "显示密码";
+            button.setAttribute("aria-label", label);
+            button.title = label;
+        });
+    });
+}
+
 document.addEventListener("DOMContentLoaded", () => {
+    // 密码框切换属于纯前端交互，公开页面也要执行
+    initPasswordToggles();
+
+    // 公开页面的表单由内联脚本处理，跳过依赖会话的初始化：
+    // 否则未登录状态下会请求统计与账号接口，产生无意义的 401
+    if (isPublicAdminPage()) return;
+
     markActiveNav();
     initHealth();
     initSidebar();
     initNavCollapse();
     initSiteEntries();
     refreshNavCounts();
+    initUserMenu();
+    initUserMenuProfile();
     initPermissions();
     initLogout();
 });
