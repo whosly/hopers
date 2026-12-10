@@ -8,16 +8,18 @@ use axum::{
 use tower_http::cors::{Any, CorsLayer};
 
 use crate::app_state::AppState;
+use crate::auth::guard;
 use crate::config::AppConfig;
 use crate::handlers::{
-    admin_cache, admin_dashboard, admin_images, admin_settings, auto_cleanup_cache,
+    admin_account, admin_cache, admin_dashboard, admin_forgot_password, admin_images, admin_login,
+    admin_monitor, admin_reset_password, admin_settings, auto_cleanup_cache,
     cache_management_redirect, clear_all_cache, create_folder, decay_heat_scores, delete_folder,
     delete_image, docs_page, get_cache_stats, get_folder_tree, get_image, get_image_info,
     get_stats, get_system_stats, health_check_detailed, home_page, list_folders, move_images,
     query_images_get, query_images_post, rename_folder, serve_asset, update_site_config,
     upload_image,
 };
-use crate::middleware::{log_requests, request_timeout};
+use crate::middleware::{count_requests, log_requests, request_timeout};
 
 /// 创建应用路由
 pub fn create_routes(app_state: AppState, config: &AppConfig) -> Router {
@@ -31,6 +33,17 @@ pub fn create_routes(app_state: AppState, config: &AppConfig) -> Router {
         .route("/admin/images", get(admin_images))
         .route("/admin/cache", get(admin_cache))
         .route("/admin/settings", get(admin_settings))
+        .route("/admin/monitor", get(admin_monitor))
+        // 账号信息与改密
+        .route("/admin/account", get(admin_account))
+        // 账号相关页面（登录页本身不需要登录）
+        .route("/admin/login", get(admin_login))
+        .route("/admin/forgot-password", get(admin_forgot_password))
+        .route("/admin/reset-password", get(admin_reset_password))
+        // 认证接口
+        .nest("/api/auth", crate::handlers::auth_routes())
+        // 监控接口
+        .nest("/api/monitor", crate::handlers::monitor_routes())
         // 静态资源（内嵌）
         .route("/assets/{filename}", get(serve_asset))
         // 健康检查
@@ -73,6 +86,12 @@ pub fn create_routes(app_state: AppState, config: &AppConfig) -> Router {
         .route("/cache/management", get(cache_management_redirect))
         // 注入应用状态
         .with_state(app_state.clone())
+        // 后台访问守卫：会话有效且持有该路由要求的权限点才放行
+        // 公开路径不在受保护清单里，守卫直接放行
+        .layer(middleware::from_fn_with_state(
+            app_state.clone(),
+            guard::require_admin,
+        ))
         // 添加文件大小限制中间件
         .layer(DefaultBodyLimit::max(
             config.storage.max_file_size.as_bytes() as usize,
@@ -83,7 +102,9 @@ pub fn create_routes(app_state: AppState, config: &AppConfig) -> Router {
             request_timeout,
         ))
         // 添加自定义请求日志中间件
-        .layer(middleware::from_fn(log_requests));
+        .layer(middleware::from_fn(log_requests))
+        // 请求计数中间件：监控页的请求统计依赖它
+        .layer(middleware::from_fn(count_requests));
 
     // 添加CORS中间件（如果启用）
     if config.server.enable_cors {

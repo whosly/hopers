@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>系统监控 · HOPERS 控制台</title>
+<link rel="stylesheet" href="../assets/theme.css">
+<link rel="stylesheet" href="../assets/admin.css">
+</head>
+<body data-site-docs="1">
+<div class="admin-shell">
+
+  <!-- ============ 侧边栏 ============ -->
+  <aside class="admin-sidebar">
+    <a href="../index.html" class="admin-brand">
+      <span class="brand-mark">H</span>
+      <span class="brand-text">
+        <span class="name">HOPERS</span>
+        <span class="env">控制台 v0.4.0</span>
+      </span>
+    </a>
+
+    <nav class="admin-nav">
+      <div class="nav-group">
+        <div class="nav-group-title">运营</div>
+        <a href="index.html" class="nav-item" data-perm="dashboard:view" data-label="总览"><span class="ico">◈</span><span class="label">总览</span></a>
+        <a href="images.html" class="nav-item" data-perm="image:manage" data-label="图片管理"><span class="ico">▤</span><span class="label">图片管理</span><span class="tail" id="nav-img-count">—</span></a>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-group-title">运维</div>
+        <a href="cache.html" class="nav-item" data-perm="cache:manage" data-label="缓存管理"><span class="ico">◔</span><span class="label">缓存管理</span><span class="tail" id="nav-cache-count">—</span></a>
+        <a href="monitor.html" class="nav-item" data-perm="monitor:view" data-label="系统监控"><span class="ico">◉</span><span class="label">系统监控</span></a>
+        <a href="settings.html" class="nav-item" data-perm="settings:manage" data-label="系统设置"><span class="ico">⚙</span><span class="label">系统设置</span></a>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-group-title">资源</div>
+        <a href="account.html" class="nav-item" data-perm="account:view" data-label="账号信息">
+        <a href="#" class="nav-item" id="nav-logout" data-label="退出登录"><span class="ico">⏻</span><span class="label">退出登录</span></a><span class="ico">◑</span><span class="label">账号信息</span></a>
+        <a href="../docs/index.html" class="nav-item" data-label="API 文档"><span class="ico">◇</span><span class="label">API 文档</span></a>
+        <a href="../index.html" class="nav-item" data-label="产品首页"><span class="ico">◐</span><span class="label">产品首页</span></a>
+      </div>
+    </nav>
+
+    <div class="sidebar-foot">
+      <div class="row"><span>服务状态</span><b id="side-health">检测中…</b></div>
+      <div class="row"><span>监听地址</span><b id="side-addr">—</b></div>
+    </div>
+  </aside>
+
+  <!-- ============ 主区 ============ -->
+  <div class="admin-main">
+    <header class="admin-topbar">
+      <button class="nav-toggle" id="nav-toggle" title="展开/收起导航">☰</button>
+      <div class="crumbs">
+        <span>控制台</span><span class="sep">/</span><span class="cur">系统监控</span>
+      </div>
+      <div class="topbar-search">
+        <span class="ico">⌕</span>
+        <input class="input" type="search" placeholder="搜索哈希 / 文件名…" id="global-search">
+      </div>
+      <span class="health-pill"><span class="led"></span><span>检测中…</span></span>
+    </header>
+
+    <main class="admin-content">
+      <div class="page-head">
+        <div class="titles">
+          <h1>系统监控</h1>
+          <p>资源占用、组件状态与请求数据的运行视图</p>
+        </div>
+        <div class="actions">
+          <button class="btn btn-secondary btn-sm" id="btn-refresh">↻ 刷新</button>
+        </div>
+      </div>
+
+      <!-- Tab 切换 -->
+      <div class="tabs" id="monitor-tabs">
+        <button class="active" data-tab="system">系统信息</button>
+        <button data-tab="services">服务状态</button>
+        <button data-tab="requests">请求统计</button>
+        <button data-tab="data">数据统计</button>
+      </div>
+
+      <!-- ============ 系统信息 ============ -->
+      <section class="tab-panel" data-panel="system">
+        <section class="stat-grid">
+          <div class="stat-card">
+            <div class="stat-top">
+              <span class="stat-ico">▦</span>
+              <span class="stat-label">内存使用</span>
+            </div>
+            <div class="stat-value" id="kpi-mem-used">—</div>
+            <div class="stat-hint" id="kpi-mem-used-hint">进程常驻内存</div>
+          </div>
+
+          <div class="stat-card">
+            <div class="stat-top">
+              <span class="stat-ico">◑</span>
+              <span class="stat-label">内存使用率</span>
+            </div>
+            <div class="stat-value" id="kpi-mem-pct">—</div>
+            <div class="stat-hint" id="kpi-mem-pct-hint">相对可用上限</div>
+          </div>
+
+          <div class="stat-card">
+            <div class="stat-top">
+              <span class="stat-ico">◫</span>
+              <span class="stat-label">可用内存</span>
+            </div>
+            <div class="stat-value" id="kpi-mem-limit">—</div>
+            <div class="stat-hint" id="kpi-mem-limit-hint">分配的最大可用内存</div>
+          </div>
+
+          <div class="stat-card">
+            <div class="stat-top">
+              <span class="stat-ico">◴</span>
+              <span class="stat-label">CPU 占用</span>
+            </div>
+            <div class="stat-value" id="kpi-cpu">—</div>
+            <div class="stat-hint" id="kpi-cpu-hint">进程占用比例</div>
+          </div>
+
+          <div class="stat-card">
+            <div class="stat-top">
+              <span class="stat-ico">◷</span>
+              <span class="stat-label">运行时长</span>
+            </div>
+            <div class="stat-value" id="kpi-uptime">—</div>
+            <div class="stat-hint">本进程已运行</div>
+          </div>
+
+          <div class="stat-card">
+            <div class="stat-top">
+              <span class="stat-ico">◐</span>
+              <span class="stat-label">线程 / 核心</span>
+            </div>
+            <div class="stat-value" id="kpi-threads">—</div>
+            <div class="stat-hint" id="kpi-threads-hint">可用 CPU 核心</div>
+          </div>
+        </section>
+
+        <section class="grid-2">
+          <div class="panel">
+            <div class="panel-head">
+              <h2>内存明细</h2>
+              <span class="sub" id="mem-source">上限来源 —</span>
+            </div>
+            <div class="panel-body">
+              <div class="meter-row">
+                <span class="name">进程常驻内存</span>
+                <div class="meter" id="mem-meter"><span style="width:0%"></span></div>
+                <span class="val" id="mem-rss">—</span>
+              </div>
+              <div class="meter-row">
+                <span class="name">进程虚拟内存</span>
+                <div class="meter" id="mem-vmeter"><span style="width:0%"></span></div>
+                <span class="val" id="mem-virtual">—</span>
+              </div>
+              <div class="meter-row">
+                <span class="name">可用内存</span>
+                <div class="meter" id="mem-ameter"><span style="width:0%"></span></div>
+                <span class="val" id="mem-available">—</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <h2>运行环境</h2>
+              <span class="sub">操作系统与进程信息</span>
+            </div>
+            <div class="panel-body">
+              <dl class="kv">
+                <dt>操作系统</dt><dd id="kv-os">—</dd>
+                <dt>进程 PID</dt><dd id="kv-pid">—</dd>
+                <dt>进程运行时长</dt><dd id="kv-proc-uptime">—</dd>
+                <dt>系统运行时长</dt><dd id="kv-sys-uptime">—</dd>
+                <dt>内存上限来源</dt><dd id="kv-limit-source">—</dd>
+              </dl>
+            </div>
+          </div>
+        </section>
+      </section>
+
+      <!-- ============ 服务状态 ============ -->
+      <section class="tab-panel" data-panel="services" hidden>
+        <section class="grid-2">
+          <div class="panel">
+            <div class="panel-head">
+              <h2>组件状态</h2>
+              <span class="sub">依赖的外部组件与可选能力</span>
+            </div>
+            <div class="panel-body flush">
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>组件</th>
+                      <th>状态</th>
+                      <th>说明</th>
+                    </tr>
+                  </thead>
+                  <tbody id="services-body">
+                    <tr><td colspan="3"><div class="empty-state"><span class="spinner"></span></div></td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+      </section>
+
+      <!-- ============ 请求统计 ============ -->
+      <section class="tab-panel" data-panel="requests" hidden>
+        <section class="stat-grid">
+          <div class="stat-card">
+            <div class="stat-top">
+              <span class="stat-ico">⇅</span>
+              <span class="stat-label">请求总数</span>
+            </div>
+            <div class="stat-value" id="kpi-req-total">—</div>
+            <div class="stat-hint">服务启动至今</div>
+          </div>
+
+          <div class="stat-card">
+            <div class="stat-top">
+              <span class="stat-ico">✓</span>
+              <span class="stat-label">成功请求</span>
+            </div>
+            <div class="stat-value" id="kpi-req-ok">—</div>
+            <div class="stat-hint">2xx / 3xx</div>
+          </div>
+
+          <div class="stat-card">
+            <div class="stat-top">
+              <span class="stat-ico">✕</span>
+              <span class="stat-label">错误请求</span>
+            </div>
+            <div class="stat-value" id="kpi-req-err">—</div>
+            <div class="stat-hint" id="kpi-req-err-hint">4xx / 5xx</div>
+          </div>
+
+          <div class="stat-card">
+            <div class="stat-top">
+              <span class="stat-ico">◷</span>
+              <span class="stat-label">平均延迟</span>
+            </div>
+            <div class="stat-value" id="kpi-req-latency">—</div>
+            <div class="stat-hint">全部请求累计均值</div>
+          </div>
+        </section>
+
+        <section class="grid-2">
+          <div class="panel">
+            <div class="panel-head">
+              <h2>按接口分类</h2>
+              <span class="sub">按路径前缀归类的请求计数</span>
+            </div>
+            <div class="panel-body flush">
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>分类</th>
+                      <th>总数</th>
+                      <th>成功</th>
+                      <th>4xx</th>
+                      <th>5xx</th>
+                    </tr>
+                  </thead>
+                  <tbody id="requests-body">
+                    <tr><td colspan="5"><div class="empty-state"><span class="spinner"></span></div></td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <h2>运行概览</h2>
+              <span class="sub">请求计数器的运行情况</span>
+            </div>
+            <div class="panel-body">
+              <dl class="kv">
+                <dt>服务运行时长</dt><dd id="kv-req-uptime">—</dd>
+                <dt>累计处理耗时</dt><dd id="kv-req-total-latency">—</dd>
+                <dt>错误占比</dt><dd id="kv-req-err-ratio">—</dd>
+              </dl>
+            </div>
+          </div>
+        </section>
+      </section>
+
+      <!-- ============ 数据统计 ============ -->
+      <section class="tab-panel" data-panel="data" hidden>
+        <section class="stat-grid">
+          <div class="stat-card">
+            <div class="stat-top">
+              <span class="stat-ico">▤</span>
+              <span class="stat-label">图片总数</span>
+            </div>
+            <div class="stat-value" id="kpi-data-images">—</div>
+            <div class="stat-hint" id="kpi-data-images-hint">原图数量</div>
+          </div>
+
+          <div class="stat-card">
+            <div class="stat-top">
+              <span class="stat-ico">◱</span>
+              <span class="stat-label">图片体积</span>
+            </div>
+            <div class="stat-value" id="kpi-data-imagesize">—</div>
+            <div class="stat-hint">原图总量</div>
+          </div>
+
+          <div class="stat-card">
+            <div class="stat-top">
+              <span class="stat-ico">◔</span>
+              <span class="stat-label">缓存条目</span>
+            </div>
+            <div class="stat-value" id="kpi-data-cache">—</div>
+            <div class="stat-hint" id="kpi-data-cache-hint">转换产物数量</div>
+          </div>
+
+          <div class="stat-card">
+            <div class="stat-top">
+              <span class="stat-ico">◑</span>
+              <span class="stat-label">缓存体积</span>
+            </div>
+            <div class="stat-value" id="kpi-data-cachesize">—</div>
+            <div class="stat-hint">转换产物总量</div>
+          </div>
+
+          <div class="stat-card">
+            <div class="stat-top">
+              <span class="stat-ico">▢</span>
+              <span class="stat-label">文件夹</span>
+            </div>
+            <div class="stat-value" id="kpi-data-folders">—</div>
+            <div class="stat-hint">已创建的目录</div>
+          </div>
+
+          <div class="stat-card">
+            <div class="stat-top">
+              <span class="stat-ico">◈</span>
+              <span class="stat-label">账号 / 会话</span>
+            </div>
+            <div class="stat-value" id="kpi-data-users">—</div>
+            <div class="stat-hint" id="kpi-data-users-hint">活跃会话数</div>
+          </div>
+        </section>
+      </section>
+
+    </main>
+  </div>
+</div>
+
+<script src="../assets/mock.js"></script>
+<script src="../assets/admin.js"></script>
+<script>
+(function () {
+    const tabs = document.getElementById("monitor-tabs");
+    const panels = document.querySelectorAll(".tab-panel");
+
+    /** 当前 tab */
+    let current = "system";
+
+    /** 切换 tab */
+    function switchTab(name) {
+        current = name;
+        tabs.querySelectorAll("button").forEach((btn) => {
+            btn.classList.toggle("active", btn.dataset.tab === name);
+        });
+        panels.forEach((panel) => {
+            panel.hidden = panel.dataset.panel !== name;
+        });
+        load(name);
+    }
+
+    /** 百分比转进度条宽度 */
+    function meter(id, ratio) {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const bar = el.querySelector("span");
+        const pct = Math.min(Math.max(ratio * 100, 0), 100);
+        bar.style.width = pct.toFixed(1) + "%";
+        el.classList.remove("warn", "danger");
+        if (pct >= 90) el.classList.add("danger");
+        else if (pct >= 70) el.classList.add("warn");
+    }
+
+    /** 秒数转可读时长 */
+    function duration(seconds) {
+        if (!seconds) return "—";
+        const d = Math.floor(seconds / 86400);
+        const h = Math.floor((seconds % 86400) / 3600);
+        const m = Math.floor((seconds % 3600) / 60);
+        if (d > 0) return `${d} 天 ${h} 小时`;
+        if (h > 0) return `${h} 小时 ${m} 分`;
+        return `${m} 分钟`;
+    }
+
+    /** 加载系统信息 */
+    async function loadSystem() {
+        try {
+            const data = await API.get("/api/monitor/system");
+            const mem = data.memory;
+
+            document.getElementById("kpi-mem-used").textContent = fmt.bytes(mem.process_rss);
+            document.getElementById("kpi-mem-pct").textContent = fmt.pct(mem.usage_ratio);
+            document.getElementById("kpi-mem-limit").textContent = fmt.bytes(mem.limit);
+            document.getElementById("kpi-cpu").textContent = mem.cpu ? mem.cpu.process_usage.toFixed(1) + "%" : "—";
+            document.getElementById("kpi-uptime").textContent = duration(data.runtime.process_uptime_seconds);
+            document.getElementById("kpi-threads").textContent = `${data.cpu.threads ?? "—"} / ${data.cpu.cores}`;
+
+            document.getElementById("kpi-mem-pct-hint").textContent =
+                mem.limit_source === "cgroup" ? "相对容器内存上限" : "相对系统内存上限";
+            document.getElementById("kpi-threads-hint").textContent = `可用 CPU 核心 ${data.cpu.cores}`;
+
+            document.getElementById("mem-source").textContent =
+                mem.limit_source === "cgroup" ? "上限来源 容器 cgroup" : "上限来源 操作系统";
+
+            meter("mem-meter", mem.usage_ratio);
+            meter("mem-vmeter", mem.limit ? mem.process_virtual / mem.limit : 0);
+            meter("mem-ameter", mem.limit ? mem.available / mem.limit : 0);
+
+            document.getElementById("mem-rss").textContent = fmt.bytes(mem.process_rss);
+            document.getElementById("mem-virtual").textContent = fmt.bytes(mem.process_virtual);
+            document.getElementById("mem-available").textContent = fmt.bytes(mem.available);
+
+            document.getElementById("kv-os").textContent = data.runtime.os_name;
+            document.getElementById("kv-pid").textContent = "—";
+            document.getElementById("kv-proc-uptime").textContent = duration(data.runtime.process_uptime_seconds);
+            document.getElementById("kv-sys-uptime").textContent = duration(data.runtime.system_uptime_seconds);
+            document.getElementById("kv-limit-source").textContent =
+                mem.limit_source === "cgroup" ? "容器 cgroup" : "操作系统";
+        } catch (e) {
+            toast(e.message, "error");
+        }
+    }
+
+    /** 加载服务状态 */
+    async function loadServices() {
+        const body = document.getElementById("services-body");
+        try {
+            const data = await API.get("/api/monitor/services");
+            const rows = [
+                ["数据库", data.database],
+                ["存储后端", data.storage],
+                ["缓存", data.cache],
+                ["邮件通道", data.mail],
+            ];
+
+            body.innerHTML = rows.map(([name, item]) => {
+                const badge = item.status === "up"
+                    ? '<span class="badge badge-success">正常</span>'
+                    : item.status === "disabled"
+                      ? '<span class="badge badge-neutral">未启用</span>'
+                      : '<span class="badge badge-danger">异常</span>';
+                return `<tr><td>${name}</td><td>${badge}</td><td>${item.detail}</td></tr>`;
+            }).join("");
+        } catch (e) {
+            body.innerHTML = `<tr><td colspan="3"><div class="empty-state">${e.message}</div></td></tr>`;
+        }
+    }
+
+    /** 加载请求统计 */
+    async function loadRequests() {
+        const body = document.getElementById("requests-body");
+        try {
+            const data = await API.get("/api/monitor/requests");
+
+            document.getElementById("kpi-req-total").textContent = fmt.num(data.total);
+            document.getElementById("kpi-req-ok").textContent = fmt.num(data.success);
+            document.getElementById("kpi-req-err").textContent = fmt.num(data.client_error + data.server_error);
+            document.getElementById("kpi-req-latency").textContent = data.avg_latency_ms.toFixed(2) + " ms";
+            document.getElementById("kpi-req-err-hint").textContent =
+                `4xx ${fmt.num(data.client_error)} / 5xx ${fmt.num(data.server_error)}`;
+
+            document.getElementById("kv-req-uptime").textContent = duration(data.uptime_seconds);
+            document.getElementById("kv-req-total-latency").textContent = fmt.num(data.total_latency_ms) + " ms";
+            document.getElementById("kv-req-err-ratio").textContent =
+                data.total ? fmt.pct((data.client_error + data.server_error) / data.total) : "—";
+
+            if (!data.by_class.length) {
+                body.innerHTML = '<tr><td colspan="5"><div class="empty-state">暂无请求记录</div></td></tr>';
+                return;
+            }
+
+            body.innerHTML = data.by_class.map((item) => `
+                <tr>
+                    <td>${item.class}</td>
+                    <td>${fmt.num(item.total)}</td>
+                    <td>${fmt.num(item.success)}</td>
+                    <td>${fmt.num(item.client_error)}</td>
+                    <td>${fmt.num(item.server_error)}</td>
+                </tr>
+            `).join("");
+        } catch (e) {
+            body.innerHTML = `<tr><td colspan="5"><div class="empty-state">${e.message}</div></td></tr>`;
+        }
+    }
+
+    /** 加载数据统计 */
+    async function loadData() {
+        try {
+            const data = await API.get("/api/monitor/data");
+
+            document.getElementById("kpi-data-images").textContent = fmt.num(data.image_count);
+            document.getElementById("kpi-data-imagesize").textContent = fmt.bytes(data.image_size);
+            document.getElementById("kpi-data-cache").textContent = fmt.num(data.cache_count);
+            document.getElementById("kpi-data-cachesize").textContent = fmt.bytes(data.cache_size);
+            document.getElementById("kpi-data-folders").textContent = fmt.num(data.folder_count);
+            document.getElementById("kpi-data-users").textContent = `${fmt.num(data.user_count)} / ${fmt.num(data.session_count)}`;
+            document.getElementById("kpi-data-users-hint").textContent = `活跃会话 ${fmt.num(data.session_count)}`;
+        } catch (e) {
+            toast(e.message, "error");
+        }
+    }
+
+    /** 按 tab 加载对应数据 */
+    function load(name) {
+        if (name === "system") loadSystem();
+        else if (name === "services") loadServices();
+        else if (name === "requests") loadRequests();
+        else if (name === "data") loadData();
+    }
+
+    tabs.addEventListener("click", (event) => {
+        const btn = event.target.closest("button[data-tab]");
+        if (!btn) return;
+        switchTab(btn.dataset.tab);
+    });
+
+    document.getElementById("btn-refresh").addEventListener("click", () => {
+        load(current);
+        toast("已刷新", "success");
+    });
+
+    // 首次进入加载当前 tab
+    load(current);
+})();
+</script>
+</body>
+</html>

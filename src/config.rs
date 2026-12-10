@@ -22,6 +22,8 @@ pub struct AppConfig {
     pub logging: LoggingConfig,
     pub cache: CacheConfig,
     pub site: SiteConfig,
+    pub mail: MailConfig,
+    pub auth: AuthConfig,
 }
 
 /// 站点入口配置
@@ -77,8 +79,26 @@ pub struct LocalStorageConfig {
 impl Default for LocalStorageConfig {
     fn default() -> Self {
         Self {
-            upload_dir: "uploads".to_string(),
+            upload_dir: ".hopers/uploads".to_string(),
         }
+    }
+}
+
+/// 凭据占位符
+///
+/// 配置的 `Debug` 输出会进日志文件，密钥类字段一律替换成这个占位符，
+/// 保证日志里看不到明文凭据。
+const REDACTED: &str = "***";
+
+/// 把秘密字段替换成掩码
+///
+/// 空值保持空：空表示"没配"，与"配了但被掩码"是两种状态，
+/// 排查时需要区分开。
+fn redact(value: &str) -> String {
+    if value.is_empty() {
+        String::new()
+    } else {
+        REDACTED.to_string()
     }
 }
 
@@ -86,7 +106,7 @@ impl Default for LocalStorageConfig {
 ///
 /// 兼容阿里云 OSS、MinIO、AWS S3 等服务：
 /// 通过 endpoint 与寻址风格适配不同的 addressing 规则。
-#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+#[derive(Clone, Default, Deserialize, Serialize)]
 pub struct S3StorageConfig {
     /// 服务地址，留空则使用 AWS 默认地址
     #[serde(default)]
@@ -111,8 +131,22 @@ pub struct S3StorageConfig {
     pub secret_access_key: String,
 }
 
+impl std::fmt::Debug for S3StorageConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("S3StorageConfig")
+            .field("endpoint", &self.endpoint)
+            .field("region", &self.region)
+            .field("bucket", &self.bucket)
+            .field("prefix", &self.prefix)
+            .field("force_path_style", &self.force_path_style)
+            .field("access_key_id", &redact(&self.access_key_id))
+            .field("secret_access_key", &redact(&self.secret_access_key))
+            .finish()
+    }
+}
+
 /// 数据库配置
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 pub struct DatabaseConfig {
     /// 数据库类型 (sqlite, postgres, mysql)
     pub database_type: String,
@@ -128,6 +162,50 @@ pub struct DatabaseConfig {
     pub idle_timeout: Duration,
     /// 连接最大生存时间
     pub max_lifetime: Duration,
+}
+
+impl std::fmt::Debug for DatabaseConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DatabaseConfig")
+            .field("database_type", &self.database_type)
+            .field(
+                "connection_string",
+                &redact_connection_string(&self.connection_string),
+            )
+            .field("max_connections", &self.max_connections)
+            .field("min_connections", &self.min_connections)
+            .field("connect_timeout", &self.connect_timeout)
+            .field("idle_timeout", &self.idle_timeout)
+            .field("max_lifetime", &self.max_lifetime)
+            .finish()
+    }
+}
+
+/// 抹掉连接串里的口令
+///
+/// postgres/mysql 的连接串把口令放在 `用户:口令@主机` 位置，
+/// 直接打印会泄露数据库账号密码。只替换口令部分，保留主机与库名，
+/// 排查连接问题时仍看得出连的是哪台机器。
+fn redact_connection_string(connection_string: &str) -> String {
+    let Some(scheme_end) = connection_string.find("://") else {
+        return connection_string.to_string();
+    };
+    let rest = &connection_string[scheme_end + 3..];
+    let Some(at) = rest.find('@') else {
+        return connection_string.to_string();
+    };
+    let userinfo = &rest[..at];
+    let Some(colon) = userinfo.find(':') else {
+        return connection_string.to_string();
+    };
+
+    format!(
+        "{}://{}:{}@{}",
+        &connection_string[..scheme_end],
+        &userinfo[..colon],
+        REDACTED,
+        &rest[at + 1..]
+    )
 }
 
 /// 日志配置
@@ -168,6 +246,115 @@ pub struct CacheConfig {
     pub space_threshold_percent: f64,
 }
 
+/// 邮件发送配置
+///
+/// 只用于「忘记密码」的下发通道。凭据不放默认值：
+/// 真实账号与授权码写在 `.env` 或环境变量里注入。
+#[derive(Clone, Default, Deserialize, Serialize)]
+pub struct MailConfig {
+    /// SMTP 服务器地址，留空表示不启用邮件能力
+    #[serde(default)]
+    pub smtp_host: String,
+    /// SMTP 端口
+    #[serde(default)]
+    pub smtp_port: u16,
+    /// 是否使用隐式 TLS（465 端口为真，587 端口为假）
+    #[serde(default)]
+    pub use_ssl: bool,
+    /// SMTP 登录账号
+    #[serde(default)]
+    pub username: String,
+    /// SMTP 授权码或密码
+    #[serde(default)]
+    pub password: String,
+    /// 发件人地址
+    #[serde(default)]
+    pub from_address: String,
+    /// 发件人显示名
+    #[serde(default)]
+    pub from_name: String,
+    /// 密码重置链接有效期（分钟）
+    #[serde(default = "default_reset_token_ttl_minutes")]
+    pub reset_token_ttl_minutes: i64,
+}
+
+impl std::fmt::Debug for MailConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MailConfig")
+            .field("smtp_host", &self.smtp_host)
+            .field("smtp_port", &self.smtp_port)
+            .field("use_ssl", &self.use_ssl)
+            .field("username", &self.username)
+            .field("password", &redact(&self.password))
+            .field("from_address", &self.from_address)
+            .field("from_name", &self.from_name)
+            .field("reset_token_ttl_minutes", &self.reset_token_ttl_minutes)
+            .finish()
+    }
+}
+
+/// 密码重置令牌默认有效期（分钟）
+fn default_reset_token_ttl_minutes() -> i64 {
+    30
+}
+
+impl MailConfig {
+    /// 邮件能力是否可用
+    ///
+    /// 四个关键项缺一不可：主机、账号、授权码、发件地址。
+    /// 任一缺失都视为未配置，调用方据此明确报错而不是静默跳过。
+    pub fn is_configured(&self) -> bool {
+        !self.smtp_host.is_empty()
+            && !self.username.is_empty()
+            && !self.password.is_empty()
+            && !self.from_address.is_empty()
+    }
+}
+
+/// 鉴权配置
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct AuthConfig {
+    /// 初始管理员登录名
+    pub admin_username: String,
+    /// 初始管理员邮箱，找回密码的发信目标
+    pub admin_email: String,
+    /// 会话有效期（小时）
+    pub session_ttl_hours: i64,
+    /// 密码最小长度
+    pub password_min_length: usize,
+    /// 密码最大长度
+    pub password_max_length: usize,
+    /// 登录失败达到多少次后锁定账号
+    pub max_failed_attempts: i32,
+    /// 账号锁定时长（分钟）
+    pub lock_minutes: i64,
+    /// 验证码发送频率限制：同一账号在窗口内的最大次数
+    pub captcha_rate_limit: usize,
+    /// 验证码发送频率限制窗口（秒）
+    pub captcha_rate_window_seconds: u64,
+    /// 登录尝试频率限制：同一 IP 在窗口内的最大次数
+    pub login_rate_limit: usize,
+    /// 登录尝试频率限制窗口（秒）
+    pub login_rate_window_seconds: u64,
+    /// 外部访问地址，用于拼装密码重置链接
+    #[serde(default)]
+    pub public_base_url: String,
+    /// 可信代理地址列表，逗号分隔
+    ///
+    /// 直连地址落在列表内才采信 `X-Forwarded-For`：
+    /// 否则任何客户端都能伪造这个头绕过限频。留空表示不信任任何代理。
+    #[serde(default = "default_trusted_proxies")]
+    pub trusted_proxies: String,
+}
+
+/// 可信代理默认地址列表
+///
+/// 默认信任回环与私有网段：私有网段是内部代理（负载均衡、网关）的常见位置，
+/// 回环是本机 nginx。公网地址不在其中，直连公网客户端的转发头一律不采信。
+fn default_trusted_proxies() -> String {
+    crate::auth::client_ip::DEFAULT_TRUSTED_SPEC.to_string()
+}
+
 impl Default for AppConfig {
     fn default() -> Self {
         Self {
@@ -180,14 +367,14 @@ impl Default for AppConfig {
             storage: StorageConfig {
                 backend: "local".to_string(),
                 local: LocalStorageConfig {
-                    upload_dir: "uploads".to_string(),
+                    upload_dir: ".hopers/uploads".to_string(),
                 },
                 s3: S3StorageConfig::default(),
                 max_file_size: ByteSize::mb(10), // 10MB
             },
             database: DatabaseConfig {
                 database_type: "sqlite".to_string(),
-                connection_string: "sqlite:./data/images.db".to_string(),
+                connection_string: "sqlite:./.hopers/data/images.db".to_string(),
                 max_connections: 20,
                 min_connections: 4,
                 connect_timeout: Duration::seconds(30),
@@ -202,7 +389,7 @@ impl Default for AppConfig {
             },
             cache: CacheConfig {
                 max_age: Duration::days(365), // 1年
-                cache_dir: "cache".to_string(),
+                cache_dir: ".hopers/cache".to_string(),
                 enable_transform_cache: true,
                 max_cache_entries: 1000,
                 max_cache_size: ByteSize::mb(100),         // 100MB
@@ -215,6 +402,31 @@ impl Default for AppConfig {
             site: SiteConfig {
                 enable_docs: true,
                 enable_admin: true,
+            },
+            mail: MailConfig {
+                smtp_host: String::new(),
+                smtp_port: 465,
+                use_ssl: true,
+                username: String::new(),
+                password: String::new(),
+                from_address: String::new(),
+                from_name: "HOPERS 图床".to_string(),
+                reset_token_ttl_minutes: default_reset_token_ttl_minutes(),
+            },
+            auth: AuthConfig {
+                admin_username: "admin".to_string(),
+                admin_email: String::new(),
+                session_ttl_hours: 12,
+                password_min_length: 10,
+                password_max_length: 128,
+                max_failed_attempts: 5,
+                lock_minutes: 15,
+                captcha_rate_limit: 5,
+                captcha_rate_window_seconds: 60,
+                login_rate_limit: 10,
+                login_rate_window_seconds: 60,
+                public_base_url: String::new(),
+                trusted_proxies: default_trusted_proxies(),
             },
         }
     }
@@ -276,7 +488,7 @@ max_file_size = "10MB"
 # 本地文件系统后端（backend = "local" 时生效）
 [storage.local]
 # 存储根目录
-upload_dir = "uploads"
+upload_dir = ".hopers/uploads"
 
 # S3 兼容对象存储后端（backend = "s3" 时生效）
 [storage.s3]
@@ -317,7 +529,7 @@ max_log_size = "10MB"
 # 静态文件缓存时间
 max_age = "1y"
 # 转换结果缓存目录
-cache_dir = "cache"
+cache_dir = ".hopers/cache"
 # 启用转换结果缓存
 enable_transform_cache = true
 # 缓存最大项目数量
@@ -343,7 +555,7 @@ space_threshold_percent = 0.8
 # 数据库类型: sqlite, postgres, mysql
 database_type = "sqlite"
 # 数据库连接字符串
-connection_string = "sqlite:./data/images.db"
+connection_string = "sqlite:./.hopers/data/images.db"
 # 最大连接数
 max_connections = 20
 # 最小连接数
@@ -356,7 +568,7 @@ idle_timeout = "5m"
 max_lifetime = "30m"
 
 # 数据库连接字符串示例：
-# SQLite: "sqlite:./data/images.db"
+# SQLite: "sqlite:./.hopers/data/images.db"
 # PostgreSQL: "postgres://username:password@localhost:5432/images"
 # MySQL: "mysql://username:password@localhost:3306/images"
 
@@ -369,6 +581,63 @@ max_lifetime = "30m"
 enable_docs = true
 # 是否展示后台控制台入口（关闭后首页不再显示「进入控制台」链接，页面仍可直接访问）
 enable_admin = true
+
+# ========================================
+# 邮件配置（用于找回密码下发重置链接）
+# ========================================
+# 凭据类项（username / password / from_address）不写默认值：
+# 真实值放在 .env 或环境变量里注入，缺失即不启用邮件能力。
+
+[mail]
+# SMTP 服务器地址，留空表示不启用邮件能力
+smtp_host = ""
+# SMTP 端口：465 为隐式 TLS，587 为 STARTTLS
+smtp_port = 465
+# 是否使用隐式 TLS（465 端口填 true，587 端口填 false）
+use_ssl = true
+# SMTP 登录账号
+username = ""
+# SMTP 授权码或密码
+password = ""
+# 发件人地址
+from_address = ""
+# 发件人显示名
+from_name = "HOPERS 图床"
+# 密码重置链接有效期（分钟）
+reset_token_ttl_minutes = 30
+
+# ========================================
+# 鉴权配置
+# ========================================
+
+[auth]
+# 初始管理员登录名（首次启动自动创建该账号）
+admin_username = "admin"
+# 初始管理员邮箱，找回密码的发信目标；留空表示不启用找回密码
+admin_email = ""
+# 会话有效期（小时）
+session_ttl_hours = 12
+# 密码最小长度
+password_min_length = 10
+# 密码最大长度
+password_max_length = 128
+# 登录连续失败达到多少次后锁定账号
+max_failed_attempts = 5
+# 账号锁定时长（分钟）
+lock_minutes = 15
+# 验证码发送限频：同一账号在窗口内的最大次数
+captcha_rate_limit = 5
+# 验证码发送限频窗口（秒）
+captcha_rate_window_seconds = 60
+# 登录尝试限频：同一 IP 在窗口内的最大次数
+login_rate_limit = 10
+# 登录尝试限频窗口（秒）
+login_rate_window_seconds = 60
+# 外部访问地址，用于拼装密码重置链接；留空则用请求的 Host 头
+public_base_url = ""
+# 可信代理地址列表，逗号分隔，支持单个地址与 CIDR 网段
+# 直连地址落在列表内才采信 X-Forwarded-For；留空表示不信任任何代理
+trusted_proxies = "127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
 "#;
 
         std::fs::write(config_path, default_config_content)
@@ -934,6 +1203,7 @@ port = 3000
 
     /// `.env` 文件不存在时不影响加载
     #[test]
+
     fn missing_dotenv_file_is_ignored() {
         let dir = temp_dir("dotenv-missing");
         let config_path = write_config(
@@ -950,6 +1220,42 @@ port = 3000
 
         let server: ServerProbe = section(&settings, "server");
         assert_eq!(server.port, 3000);
+    }
+
+    /// 仓库里的 `.env` 与 `.env.example` 必须能被 dotenv 正常解析
+    ///
+    /// 值里有空格时必须加引号，否则 dotenv 解析直接失败：
+    /// 失败会让整个服务起不来，而报错信息里只有行号，很难联想到是哪个键。
+    #[test]
+    fn repo_dotenv_files_are_parseable() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+
+        for name in [".env", ".env.example"] {
+            let path = root.join(name);
+            std::fs::read_to_string(&path)
+                .unwrap_or_else(|e| panic!("读取 {} 失败: {}", path.display(), e));
+
+            let iter = dotenvy::from_path_iter(&path)
+                .unwrap_or_else(|e| panic!("读取 {} 失败: {}", path.display(), e));
+
+            let mut parsed = 0usize;
+            for entry in iter {
+                match entry {
+                    Ok((key, _)) => {
+                        assert!(
+                            key.starts_with("HOPERS_"),
+                            "{} 里的键 {} 不带 HOPERS_ 前缀",
+                            name,
+                            key
+                        );
+                        parsed += 1;
+                    }
+                    Err(err) => panic!("{} 解析失败: {}", name, err),
+                }
+            }
+
+            assert!(parsed > 0, "{} 没有解析出任何配置项", name);
+        }
     }
 
     /// `.env` 里的布尔值与数值按配置结构反序列化
@@ -1121,7 +1427,78 @@ max_file_size = "10MB"
         let parsed: StorageConfig = settings.get("storage").expect("读取存储段失败");
 
         assert_eq!(parsed.backend, "local");
-        assert_eq!(parsed.local.upload_dir, "uploads");
+        assert_eq!(parsed.local.upload_dir, ".hopers/uploads");
         assert_eq!(parsed.s3.bucket, "");
+    }
+
+    /// 配置的调试输出会进日志文件，里面不能出现明文凭据
+    #[test]
+    fn debug_output_redacts_secrets() {
+        let mail = MailConfig {
+            smtp_host: "smtp.example.com".to_string(),
+            smtp_port: 465,
+            use_ssl: true,
+            username: "service@example.com".to_string(),
+            password: "smtp-secret".to_string(),
+            from_address: "service@example.com".to_string(),
+            from_name: "HOPERS".to_string(),
+            reset_token_ttl_minutes: 30,
+        };
+        let s3 = S3StorageConfig {
+            endpoint: "http://127.0.0.1:9000".to_string(),
+            region: "cn-hangzhou".to_string(),
+            bucket: "images".to_string(),
+            prefix: "hopers".to_string(),
+            force_path_style: true,
+            access_key_id: "ak-id".to_string(),
+            secret_access_key: "ak-secret".to_string(),
+        };
+        let database = DatabaseConfig {
+            database_type: "postgres".to_string(),
+            connection_string: "postgres://dbuser:db-secret@127.0.0.1:5432/hopers".to_string(),
+            max_connections: 20,
+            min_connections: 4,
+            connect_timeout: Duration::seconds(30),
+            idle_timeout: Duration::minutes(5),
+            max_lifetime: Duration::minutes(30),
+        };
+
+        let rendered = format!("{:#?}\n{:#?}\n{:#?}", mail, s3, database);
+
+        assert!(
+            !rendered.contains("smtp-secret"),
+            "邮件授权码泄露: {}",
+            rendered
+        );
+        assert!(
+            !rendered.contains("ak-secret"),
+            "对象存储密钥泄露: {}",
+            rendered
+        );
+        assert!(
+            !rendered.contains("ak-id"),
+            "对象存储密钥 ID 泄露: {}",
+            rendered
+        );
+        assert!(
+            !rendered.contains("db-secret"),
+            "数据库口令泄露: {}",
+            rendered
+        );
+        // 非敏感字段保留，方便排查时确认连的是哪台机器
+        assert!(rendered.contains("127.0.0.1:5432"));
+        assert!(rendered.contains("smtp.example.com"));
+    }
+
+    /// 未配置的凭据保持空值，便于区分"没配"与"配了但被掩码"
+    #[test]
+    fn debug_output_keeps_empty_secret_empty() {
+        let mail = MailConfig::default();
+        let rendered = format!("{:#?}", mail);
+        assert!(
+            !rendered.contains(REDACTED),
+            "空凭据不该出现掩码: {}",
+            rendered
+        );
     }
 }

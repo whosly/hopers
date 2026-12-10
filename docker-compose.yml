@@ -18,10 +18,13 @@ services:
     ports:
       - "${DEPLOY_PORT:-3000}:3000"
     volumes:
-      - ./.hopers/uploads:/app/uploads
-      - ./.hopers/cache:/app/cache
-      - ./.hopers/logs:/app/logs
-      - ./.hopers/data:/app/data
+      # 数据目录统一收在 .hopers 下,与 config.toml 的相对路径一致:
+      # 宿主机 .hopers/uploads 对应容器内 /app/.hopers/uploads,
+      # 相对路径 .hopers/uploads 在容器里解析到同一个位置
+      - ./.hopers/uploads:/app/.hopers/uploads
+      - ./.hopers/cache:/app/.hopers/cache
+      - ./.hopers/logs:/app/.hopers/logs
+      - ./.hopers/data:/app/.hopers/data
     # .env 里的配置注入容器。键名与进程环境变量一致(前缀 HOPERS_,双下划线分嵌套),
     # 下面 environment 段用 ${键:-默认} 从 .env 取值,两处同源。
     # required:false:服务器上没放 .env 时不报错,此时全部用默认值。
@@ -37,7 +40,7 @@ services:
 
       # 数据库配置
       HOPERS_DATABASE__DATABASE_TYPE: "${HOPERS_DATABASE__DATABASE_TYPE:-sqlite}"
-      HOPERS_DATABASE__CONNECTION_STRING: "${HOPERS_DATABASE__CONNECTION_STRING:-sqlite:/app/data/images.db}"
+      HOPERS_DATABASE__CONNECTION_STRING: "${HOPERS_DATABASE__CONNECTION_STRING:-sqlite:/app/.hopers/data/images.db}"
       HOPERS_DATABASE__MAX_CONNECTIONS: "${HOPERS_DATABASE__MAX_CONNECTIONS:-20}"
       HOPERS_DATABASE__MIN_CONNECTIONS: "${HOPERS_DATABASE__MIN_CONNECTIONS:-4}"
       HOPERS_DATABASE__CONNECT_TIMEOUT: "${HOPERS_DATABASE__CONNECT_TIMEOUT:-30s}"
@@ -46,7 +49,7 @@ services:
 
       # 存储配置
       HOPERS_STORAGE__BACKEND: "${HOPERS_STORAGE__BACKEND:-local}"
-      HOPERS_STORAGE__LOCAL__UPLOAD_DIR: "${HOPERS_STORAGE__LOCAL__UPLOAD_DIR:-/app/uploads}"
+      HOPERS_STORAGE__LOCAL__UPLOAD_DIR: "${HOPERS_STORAGE__LOCAL__UPLOAD_DIR:-/app/.hopers/uploads}"
       HOPERS_STORAGE__MAX_FILE_SIZE: "${HOPERS_STORAGE__MAX_FILE_SIZE:-10MB}"
       # S3 兼容对象存储的地址、区域、桶名与凭据放在 .env 里注入,
       # 不在本文件硬编码:凭据属机密,且 environment 段的优先级高于 env_file,
@@ -54,7 +57,7 @@ services:
 
       # 缓存配置
       HOPERS_CACHE__MAX_AGE: "${HOPERS_CACHE__MAX_AGE:-1y}"
-      HOPERS_CACHE__CACHE_DIR: "${HOPERS_CACHE__CACHE_DIR:-/app/cache}"
+      HOPERS_CACHE__CACHE_DIR: "${HOPERS_CACHE__CACHE_DIR:-/app/.hopers/cache}"
       HOPERS_CACHE__ENABLE_TRANSFORM_CACHE: "${HOPERS_CACHE__ENABLE_TRANSFORM_CACHE:-true}"
       HOPERS_CACHE__MAX_CACHE_ENTRIES: "${HOPERS_CACHE__MAX_CACHE_ENTRIES:-10000}"
       HOPERS_CACHE__MAX_CACHE_SIZE: "${HOPERS_CACHE__MAX_CACHE_SIZE:-100MB}"
@@ -67,7 +70,7 @@ services:
       # 日志配置
       HOPERS_LOGGING__LEVEL: "${HOPERS_LOGGING__LEVEL:-info}"
       HOPERS_LOGGING__ENABLE_COLOR: "${HOPERS_LOGGING__ENABLE_COLOR:-false}"
-      HOPERS_LOGGING__LOG_DIR: "${HOPERS_LOGGING__LOG_DIR:-/app/logs}"
+      HOPERS_LOGGING__LOG_DIR: "${HOPERS_LOGGING__LOG_DIR:-/app/.hopers/logs}"
       HOPERS_LOGGING__MAX_LOG_SIZE: "${HOPERS_LOGGING__MAX_LOG_SIZE:-10MB}"
 
       # 站点入口开关

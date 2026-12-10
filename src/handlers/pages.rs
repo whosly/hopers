@@ -43,6 +43,21 @@ pub const ADMIN_CACHE_HTML: &str = include_str!("../../web/admin/cache.html");
 /// 系统设置
 pub const ADMIN_SETTINGS_HTML: &str = include_str!("../../web/admin/settings.html");
 
+/// 系统监控
+pub const ADMIN_MONITOR_HTML: &str = include_str!("../../web/admin/monitor.html");
+
+/// 账号信息
+pub const ADMIN_ACCOUNT_HTML: &str = include_str!("../../web/admin/account.html");
+
+/// 登录页
+pub const ADMIN_LOGIN_HTML: &str = include_str!("../../web/admin/login.html");
+
+/// 找回密码页
+pub const ADMIN_FORGOT_PASSWORD_HTML: &str = include_str!("../../web/admin/forgot-password.html");
+
+/// 重置密码页
+pub const ADMIN_RESET_PASSWORD_HTML: &str = include_str!("../../web/admin/reset-password.html");
+
 /// 设计令牌与基础组件
 pub const THEME_CSS: &str = include_str!("../../web/assets/theme.css");
 
@@ -95,6 +110,11 @@ fn asset_version() -> &'static str {
             ADMIN_IMAGES_HTML,
             ADMIN_CACHE_HTML,
             ADMIN_SETTINGS_HTML,
+            ADMIN_MONITOR_HTML,
+            ADMIN_ACCOUNT_HTML,
+            ADMIN_LOGIN_HTML,
+            ADMIN_FORGOT_PASSWORD_HTML,
+            ADMIN_RESET_PASSWORD_HTML,
         ] {
             for byte in asset.as_bytes() {
                 hash ^= u64::from(*byte);
@@ -146,6 +166,31 @@ pub async fn admin_cache(State(state): State<AppState>) -> Response {
 /// 系统设置
 pub async fn admin_settings(State(state): State<AppState>) -> Response {
     html(ADMIN_SETTINGS_HTML, &state)
+}
+
+/// 系统监控
+pub async fn admin_monitor(State(state): State<AppState>) -> Response {
+    html(ADMIN_MONITOR_HTML, &state)
+}
+
+/// 账号信息
+pub async fn admin_account(State(state): State<AppState>) -> Response {
+    html(ADMIN_ACCOUNT_HTML, &state)
+}
+
+/// 登录页
+pub async fn admin_login(State(state): State<AppState>) -> Response {
+    html(ADMIN_LOGIN_HTML, &state)
+}
+
+/// 找回密码页
+pub async fn admin_forgot_password(State(state): State<AppState>) -> Response {
+    html(ADMIN_FORGOT_PASSWORD_HTML, &state)
+}
+
+/// 重置密码页
+pub async fn admin_reset_password(State(state): State<AppState>) -> Response {
+    html(ADMIN_RESET_PASSWORD_HTML, &state)
 }
 
 /// 旧版缓存管理入口重定向到后台缓存模块

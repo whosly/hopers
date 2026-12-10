@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>账号信息 · HOPERS 控制台</title>
+<link rel="stylesheet" href="../assets/theme.css">
+<link rel="stylesheet" href="../assets/admin.css">
+</head>
+<body data-site-docs="1">
+<div class="admin-shell">
+
+  <!-- ============ 侧边栏 ============ -->
+  <aside class="admin-sidebar">
+    <a href="../index.html" class="admin-brand">
+      <span class="brand-mark">H</span>
+      <span class="brand-text">
+        <span class="name">HOPERS</span>
+        <span class="env">控制台 v0.4.0</span>
+      </span>
+    </a>
+
+    <nav class="admin-nav">
+      <div class="nav-group">
+        <div class="nav-group-title">运营</div>
+        <a href="index.html" class="nav-item" data-perm="dashboard:view" data-label="总览"><span class="ico">◈</span><span class="label">总览</span></a>
+        <a href="images.html" class="nav-item" data-perm="image:manage" data-label="图片管理"><span class="ico">▤</span><span class="label">图片管理</span><span class="tail" id="nav-img-count">—</span></a>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-group-title">运维</div>
+        <a href="cache.html" class="nav-item" data-perm="cache:manage" data-label="缓存管理"><span class="ico">◔</span><span class="label">缓存管理</span><span class="tail" id="nav-cache-count">—</span></a>
+        <a href="monitor.html" class="nav-item" data-perm="monitor:view" data-label="系统监控"><span class="ico">◉</span><span class="label">系统监控</span></a>
+        <a href="settings.html" class="nav-item" data-perm="settings:manage" data-label="系统设置"><span class="ico">⚙</span><span class="label">系统设置</span></a>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-group-title">账号</div>
+        <a href="account.html" class="nav-item" data-perm="account:view" data-label="账号信息"><span class="ico">◑</span><span class="label">账号信息</span></a>
+        <a href="#" class="nav-item" id="nav-logout" data-label="退出登录"><span class="ico">⏻</span><span class="label">退出登录</span></a>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-group-title">资源</div>
+        <a href="../docs/index.html" class="nav-item" data-label="API 文档"><span class="ico">◇</span><span class="label">API 文档</span></a>
+        <a href="../index.html" class="nav-item" data-label="产品首页"><span class="ico">◐</span><span class="label">产品首页</span></a>
+      </div>
+    </nav>
+
+    <div class="sidebar-foot">
+      <div class="row"><span>服务状态</span><b id="side-health">检测中…</b></div>
+      <div class="row"><span>监听地址</span><b id="side-addr">—</b></div>
+    </div>
+  </aside>
+
+  <!-- ============ 主区 ============ -->
+  <div class="admin-main">
+    <header class="admin-topbar">
+      <button class="nav-toggle" id="nav-toggle" title="展开/收起导航">☰</button>
+      <div class="crumbs">
+        <span>控制台</span><span class="sep">/</span><span class="cur">账号信息</span>
+      </div>
+      <div class="topbar-search">
+        <span class="ico">⌕</span>
+        <input class="input" type="search" placeholder="搜索哈希…" id="global-search">
+      </div>
+      <span class="health-pill"><span class="led"></span><span>检测中…</span></span>
+    </header>
+
+    <main class="admin-content">
+      <div class="page-head">
+        <div class="titles">
+          <h1>账号信息</h1>
+          <p>查看当前登录账号的基本信息，或修改登录密码</p>
+        </div>
+        <div class="actions">
+          <button class="btn btn-secondary btn-sm" id="btn-logout">⏻ 退出登录</button>
+        </div>
+      </div>
+
+      <!-- 账号资料 -->
+      <section class="panel">
+        <div class="panel-head">
+          <h2>账号资料</h2>
+          <span class="sub">当前登录的管理员账号</span>
+        </div>
+        <div class="panel-body">
+          <dl class="kv" id="account-info">
+            <dt>用户名</dt><dd>—</dd>
+          </dl>
+        </div>
+      </section>
+
+      <!-- 修改密码 -->
+      <section class="panel">
+        <div class="panel-head">
+          <h2>修改密码</h2>
+          <span class="sub">修改成功后所有登录状态立即失效，需要重新登录</span>
+        </div>
+        <div class="panel-body">
+          <form id="pw-form" autocomplete="off">
+            <div class="field">
+              <label for="current-password">当前密码</label>
+              <input class="input" type="password" id="current-password" name="current-password" autocomplete="current-password" placeholder="请输入当前密码" required>
+            </div>
+
+            <div class="field">
+              <label for="new-password">新密码</label>
+              <input class="input" type="password" id="new-password" name="new-password" autocomplete="new-password" placeholder="请输入新密码" required>
+              <ul class="pw-rules" id="pw-rules">
+                <li data-rule="length">至少 10 位</li>
+                <li data-rule="classes">包含大写、小写、数字、符号中的至少三类</li>
+                <li data-rule="match">两次输入一致</li>
+                <li data-rule="different">与当前密码不同</li>
+              </ul>
+            </div>
+
+            <div class="field">
+              <label for="confirm-password">确认新密码</label>
+              <input class="input" type="password" id="confirm-password" name="confirm-password" autocomplete="new-password" placeholder="请再次输入新密码" required>
+            </div>
+
+            <div class="field" style="margin-top:var(--space-5)">
+              <button class="btn btn-primary" type="submit" id="btn-submit">保存新密码</button>
+            </div>
+          </form>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<script src="../assets/mock.js"></script>
+<script src="../assets/admin.js"></script>
+<script>
+(function () {
+    const form = document.getElementById("pw-form");
+    const btn = document.getElementById("btn-submit");
+    const current = document.getElementById("current-password");
+    const pw = document.getElementById("new-password");
+    const confirm = document.getElementById("confirm-password");
+    const rules = document.getElementById("pw-rules");
+
+    /** 加载账号资料 */
+    async function loadAccount() {
+        try {
+            const data = await API.get("/api/auth/account");
+            const rows = [
+                ["用户名", data.username],
+                ["邮箱", data.email],
+                ["角色", data.role === "admin" ? "管理员" : data.role],
+                ["状态", data.status === "active" ? "正常" : "已停用"],
+                ["最近登录", data.last_login_at ? fmt.time(data.last_login_at) : "—"],
+                ["创建时间", fmt.time(data.created_at)],
+            ];
+
+            const host = document.getElementById("account-info");
+            host.textContent = "";
+            rows.forEach(([k, v]) => {
+                const dt = document.createElement("dt");
+                dt.textContent = k;
+                const dd = document.createElement("dd");
+                dd.textContent = v;
+                host.append(dt, dd);
+            });
+        } catch (e) {
+            toast("账号信息加载失败：" + e.message, "error");
+        }
+    }
+
+    /** 实时校验密码复杂度 */
+    function checkRules() {
+        const value = pw.value;
+        const classes = [/[a-z]/, /[A-Z]/, /[0-9]/, /[^a-zA-Z0-9]/].filter((re) => re.test(value)).length;
+
+        const setState = (rule, ok) => {
+            const item = rules.querySelector(`li[data-rule="${rule}"]`);
+            if (item) item.classList.toggle("ok", ok);
+        };
+
+        setState("length", value.length >= 10);
+        setState("classes", classes >= 3);
+        setState("match", value.length > 0 && value === confirm.value);
+        setState("different", value.length > 0 && value !== current.value);
+    }
+
+    pw.addEventListener("input", checkRules);
+    confirm.addEventListener("input", checkRules);
+    current.addEventListener("input", checkRules);
+
+    form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+
+        if (pw.value !== confirm.value) {
+            toast("两次输入的密码不一致", "error");
+            return;
+        }
+
+        btn.disabled = true;
+        btn.textContent = "保存中…";
+
+        try {
+            await API.post("/api/auth/password/change", {
+                current_password: current.value,
+                new_password: pw.value,
+            });
+            toast("密码已修改，请重新登录", "success");
+            setTimeout(() => (location.href = "/admin/login"), 1200);
+        } catch (e) {
+            toast(e.message, "error");
+        } finally {
+            btn.disabled = false;
+            btn.textContent = "保存新密码";
+        }
+    });
+
+    /** 退出登录 */
+    async function logout() {
+        try {
+            await API.post("/api/auth/logout");
+        } catch {
+            /* 会话可能已失效，忽略 */
+        }
+        location.href = "/admin/login";
+    }
+    document.getElementById("btn-logout").addEventListener("click", logout);
+
+    loadAccount();
+})();
+</script>
+</body>
+</html>

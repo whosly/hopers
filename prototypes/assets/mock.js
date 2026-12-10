@@ -192,6 +192,84 @@ const IMAGES = [
     },
 ];
 
+/** 账号信息（对应 GET /api/auth/account，对应 AccountInfo） */
+const ACCOUNT = {
+    id: 1,
+    username: "admin",
+    email: "admin@example.com",
+    role: "admin",
+    status: "active",
+    last_login_at: "2026-01-18T14:05:22Z",
+    created_at: "2026-01-10T08:12:00Z",
+    // 权限点与模块：与实现的权限点目录保持一致
+    permissions: [
+        "dashboard:view",
+        "image:manage",
+        "cache:manage",
+        "settings:manage",
+        "monitor:view",
+        "account:view",
+        "account:password",
+    ],
+    modules: ["dashboard", "image", "cache", "settings", "monitor", "account"],
+};
+
+/** 系统监控 · 系统信息（对应 GET /api/monitor/system） */
+const MONITOR_SYSTEM = {
+    memory: {
+        process_rss: 62914560,
+        process_virtual: 1073741824,
+        limit: 536870912,
+        limit_source: "cgroup",
+        usage_ratio: 0.1172,
+        available: 473956352,
+    },
+    cpu: { process_usage: 1.8, cores: 8, threads: 12 },
+    runtime: {
+        system_uptime_seconds: 864000,
+        process_uptime_seconds: 7200,
+        os_name: "Debian GNU/Linux 12 (bookworm)",
+    },
+};
+
+/** 系统监控 · 服务状态（对应 GET /api/monitor/services） */
+const MONITOR_SERVICES = {
+    database: { status: "up", detail: "SQLite 连接正常" },
+    storage: { status: "up", detail: "本地文件系统" },
+    cache: { status: "up", detail: "转换缓存已启用" },
+    mail: { status: "disabled", detail: "SMTP 未配置" },
+};
+
+/** 系统监控 · 请求统计（对应 GET /api/monitor/requests） */
+const MONITOR_REQUESTS = {
+    total: 18426,
+    success: 17902,
+    client_error: 421,
+    server_error: 103,
+    total_latency_ms: 96421,
+    avg_latency_ms: 5.23,
+    uptime_seconds: 7200,
+    by_class: [
+        { class: "图片读取", total: 12048, success: 12048, client_error: 0, server_error: 0 },
+        { class: "后台页面", total: 3126, success: 3118, client_error: 6, server_error: 2 },
+        { class: "系统接口", total: 1284, success: 1279, client_error: 4, server_error: 1 },
+        { class: "缓存接口", total: 962, success: 941, client_error: 18, server_error: 3 },
+        { class: "认证接口", total: 486, success: 451, client_error: 33, server_error: 2 },
+        { class: "上传接口", total: 312, success: 298, client_error: 11, server_error: 3 },
+    ],
+};
+
+/** 系统监控 · 数据统计（对应 GET /api/monitor/data） */
+const MONITOR_DATA = {
+    image_count: 128,
+    image_size: 486539264,
+    cache_count: 42,
+    cache_size: 12582912,
+    folder_count: 3,
+    user_count: 1,
+    session_count: 2,
+};
+
 /* --------------------------------------------------------------------------
    假数据服务
    -------------------------------------------------------------------------- */
@@ -210,6 +288,19 @@ function mockResponse(url) {
     if (path.startsWith("/api/cache/stats")) return CACHE_STATS;
     if (path.startsWith("/api/folders/list")) return FOLDER_LIST;
     if (path.startsWith("/api/folders")) return FOLDERS;
+
+    // 认证接口
+    if (path.startsWith("/api/auth/captcha")) {
+        return { captcha_id: "prototype-captcha-id", image: "" };
+    }
+    if (path.startsWith("/api/auth/account")) return ACCOUNT;
+
+    // 监控接口
+    if (path.startsWith("/api/monitor/system")) return MONITOR_SYSTEM;
+    if (path.startsWith("/api/monitor/services")) return MONITOR_SERVICES;
+    if (path.startsWith("/api/monitor/requests")) return MONITOR_REQUESTS;
+    if (path.startsWith("/api/monitor/data")) return MONITOR_DATA;
+
     if (path.startsWith("/api/images/query")) {
         return { items: IMAGES, total: IMAGES.length, limit: 20, offset: 0 };
     }

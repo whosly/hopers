@@ -1,4 +1,5 @@
 mod app_state;
+mod auth;
 mod config;
 mod database;
 mod entities;

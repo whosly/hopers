@@ -298,6 +298,82 @@
                     <span class="page-item-arrow">→</span>
                 </div>
             </a>
+
+            <a class="page-item" href="./admin/monitor.html">
+                <div class="page-item-main">
+                    <div class="page-item-title">
+                        <h3>系统监控</h3>
+                        <span class="page-item-path">/admin/monitor.html</span>
+                    </div>
+                    <p class="page-item-desc">以 tab 呈现系统信息、服务状态、请求统计与数据统计；内存占用、使用率与可用上限在系统信息 tab。</p>
+                </div>
+                <div class="page-item-side">
+                    <span class="status-tag done">已实现</span>
+                    <span class="page-item-arrow">→</span>
+                </div>
+            </a>
+
+            <a class="page-item" href="./admin/account.html">
+                <div class="page-item-main">
+                    <div class="page-item-title">
+                        <h3>账号信息</h3>
+                        <span class="page-item-path">/admin/account.html</span>
+                    </div>
+                    <p class="page-item-desc">查看当前登录账号的资料，并修改登录密码。</p>
+                </div>
+                <div class="page-item-side">
+                    <span class="status-tag done">已实现</span>
+                    <span class="page-item-arrow">→</span>
+                </div>
+            </a>
+        </div>
+    </section>
+
+    <section class="overview-section">
+        <h2>账号流程</h2>
+        <p>登录、找回密码与重置密码。登录需要图形验证码。</p>
+        <div class="page-list">
+            <a class="page-item" href="./admin/login.html">
+                <div class="page-item-main">
+                    <div class="page-item-title">
+                        <h3>登录</h3>
+                        <span class="page-item-path">/admin/login.html</span>
+                    </div>
+                    <p class="page-item-desc">用户名、密码与图形验证码三要素校验。</p>
+                </div>
+                <div class="page-item-side">
+                    <span class="status-tag done">已实现</span>
+                    <span class="page-item-arrow">→</span>
+                </div>
+            </a>
+
+            <a class="page-item" href="./admin/forgot-password.html">
+                <div class="page-item-main">
+                    <div class="page-item-title">
+                        <h3>找回密码</h3>
+                        <span class="page-item-path">/admin/forgot-password.html</span>
+                    </div>
+                    <p class="page-item-desc">提交注册邮箱，由邮件下发重置链接。</p>
+                </div>
+                <div class="page-item-side">
+                    <span class="status-tag done">已实现</span>
+                    <span class="page-item-arrow">→</span>
+                </div>
+            </a>
+
+            <a class="page-item" href="./admin/reset-password.html">
+                <div class="page-item-main">
+                    <div class="page-item-title">
+                        <h3>重置密码</h3>
+                        <span class="page-item-path">/admin/reset-password.html</span>
+                    </div>
+                    <p class="page-item-desc">凭邮件链接中的令牌设置新密码，密码复杂度实时提示。</p>
+                </div>
+                <div class="page-item-side">
+                    <span class="status-tag done">已实现</span>
+                    <span class="page-item-arrow">→</span>
+                </div>
+            </a>
         </div>
     </section>
 
@@ -308,10 +384,10 @@
             <div class="page-item">
                 <div class="page-item-main">
                     <div class="page-item-title">
-                        <h3>控制台登录与权限</h3>
+                        <h3>多角色与细粒度权限点</h3>
                         <span class="page-item-path">/admin/*</span>
                     </div>
-                    <p class="page-item-desc">后台各页面的身份校验与权限点控制，当前管理接口未加鉴权。</p>
+                    <p class="page-item-desc">当前只有管理员一个角色，持有全部权限点。权限点目录与守卫已就位，多角色配置界面待后续补充。</p>
                 </div>
                 <div class="page-item-side">
                     <span class="status-tag milestone">安全措施</span>

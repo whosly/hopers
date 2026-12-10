@@ -76,7 +76,7 @@ max_log_size = "10MB"
 # 静态文件缓存时间
 max_age = "1y"
 # 转换结果缓存目录
-cache_dir = "cache"
+cache_dir = ".hopers/cache"
 # 启用转换结果缓存
 enable_transform_cache = true
 # 缓存最大项目数量
@@ -128,3 +128,60 @@ max_lifetime = "30m"
 enable_docs = true
 # 是否展示后台控制台入口（关闭后首页不再显示「进入控制台」链接，页面仍可直接访问）
 enable_admin = true
+
+# ========================================
+# 邮件配置（用于找回密码下发重置链接）
+# ========================================
+# 凭据类项（username / password / from_address）不写默认值：
+# 真实值放在 .env 或环境变量里注入，缺失即不启用邮件能力。
+
+[mail]
+# SMTP 服务器地址，留空表示不启用邮件能力
+smtp_host = ""
+# SMTP 端口：465 为隐式 TLS，587 为 STARTTLS
+smtp_port = 465
+# 是否使用隐式 TLS（465 端口填 true，587 端口填 false）
+use_ssl = true
+# SMTP 登录账号
+username = ""
+# SMTP 授权码或密码
+password = ""
+# 发件人地址
+from_address = ""
+# 发件人显示名
+from_name = "HOPERS 图床"
+# 密码重置链接有效期（分钟）
+reset_token_ttl_minutes = 30
+
+# ========================================
+# 鉴权配置
+# ========================================
+
+[auth]
+# 初始管理员登录名（首次启动自动创建该账号）
+admin_username = "admin"
+# 初始管理员邮箱，找回密码的发信目标；留空表示不启用找回密码
+admin_email = ""
+# 会话有效期（小时）
+session_ttl_hours = 12
+# 密码最小长度
+password_min_length = 10
+# 密码最大长度
+password_max_length = 128
+# 登录连续失败达到多少次后锁定账号
+max_failed_attempts = 5
+# 账号锁定时长（分钟）
+lock_minutes = 15
+# 验证码发送限频：同一账号在窗口内的最大次数
+captcha_rate_limit = 5
+# 验证码发送限频窗口（秒）
+captcha_rate_window_seconds = 60
+# 登录尝试限频：同一 IP 在窗口内的最大次数
+login_rate_limit = 10
+# 登录尝试限频窗口（秒）
+login_rate_window_seconds = 60
+# 外部访问地址，用于拼装密码重置链接；留空则用请求的 Host 头
+public_base_url = ""
+# 可信代理地址列表，逗号分隔，支持单个地址与 CIDR 网段
+# 直连地址落在列表内才采信 X-Forwarded-For；留空表示不信任任何代理
+trusted_proxies = "127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"

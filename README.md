@@ -74,8 +74,8 @@ flowchart TD
     MySQL[("🐬 MySQL<br/>兼容性数据库")]
     
     %% 文件存储
-    Uploads["📤 原图存储<br/>uploads/目录<br/>SHA256分层"]
-    Cache["⚡ 缓存存储<br/>cache/目录<br/>转换结果"]
+    Uploads["📤 原图存储<br/>.hopers/uploads<br/>SHA256分层"]
+    Cache["⚡ 缓存存储<br/>.hopers/cache<br/>转换结果"]
     
     %% 状态管理
     AppState["🌟 AppState<br/>全局状态管理器"]
@@ -169,7 +169,7 @@ flowchart TD
 |------|------|
 | 数据库主键 | 内容哈希，64 位十六进制 |
 | 对象键 | `<hash[0..2]>/<hash[2..4]>/<hash>.<ext>`，按哈希前 4 位两级分片 |
-| 落盘路径 | 本地后端为 `uploads/<对象键>`；对象存储后端为桶内 `<前缀>/<对象键>` |
+| 落盘路径 | 本地后端为 `.hopers/uploads/<对象键>`；对象存储后端为桶内 `<前缀>/<对象键>` |
 | 扩展名 | 由文件内容嗅探出的真实 MIME 推导，不信任客户端提供的扩展名 |
 | 访问标识 | URL 使用哈希，转换参数以 `@` 追加在哈希之后 |
 | 原始文件名 | 作为元信息存于 `images.original_name` 列，仅用于展示与按文件名搜索，不参与寻址 |
@@ -215,6 +215,8 @@ cd hopers
 cargo run --release
 ```
 
+首次启动会自动创建管理员账号 `admin`，初始密码是强随机值，**只在启动日志里输出一次**（上面的终端输出里，往下翻找「初始密码」）。取到后到 `/admin/login` 登录并改密。
+
 ### Docker 运行
 
 用 `deploy.sh` 编排（推荐）：它负责准备数据目录、启停容器并等待健康检查通过。
@@ -247,14 +249,28 @@ docker pull crpi-5erijyxypah62cv9.cn-hangzhou.personal.cr.aliyuncs.com/whosly/ho
 
 docker run --pull always -d \
   -p 13000:3000 \
-  -v ./.hopers/uploads:/app/uploads \
-  -v ./.hopers/cache:/app/cache \
-  -v ./.hopers/data:/app/data \
-  -v ./.hopers/logs:/app/logs \
+  -v ./.hopers/uploads:/app/.hopers/uploads \
+  -v ./.hopers/cache:/app/.hopers/cache \
+  -v ./.hopers/data:/app/.hopers/data \
+  -v ./.hopers/logs:/app/.hopers/logs \
   crpi-5erijyxypah62cv9.cn-hangzhou.personal.cr.aliyuncs.com/whosly/hopers:latest
 ```
 
-应用进程以非 root 用户（uid 1000）运行。宿主机的 `uploads`、`cache`、`data`、`logs` 目录若由 root 创建，属主是 `root:root`，容器内的非 root 进程写不进去，会报「创建数据库文件失败: Permission denied」。镜像的入口脚本会在启动时把挂载目录的属主改成 uid 1000，再降权运行应用，因此宿主机不需要为每个部署单独执行 `chown`，`docker pull` 后直接 `docker run` 即可。需要让应用以 root 运行时加 `-e HOPERS_RUN_AS_ROOT=1`。配置通过 `HOPERS_` 前缀的环境变量注入，嵌套项用双下划线分隔（如 `HOPERS_STORAGE__LOCAL__UPLOAD_DIR=/app/uploads`）；单下划线只会形成顶层键，不会命中配置项。敏感值（对象存储密钥、数据库连接串）写在 `.env` 里，由 compose 注入容器。
+数据目录统一收在 `.hopers` 下：`uploads`（原图）、`cache`（转换缓存）、`data`（SQLite 库）、`logs`（日志）。容器内路径与宿主机同名，`.hopers/uploads` 这样的相对路径在两边解析到同一个位置，改配置时不用记两套路径。
+
+首次启动会自动创建管理员账号 `admin`，初始密码是强随机值，**只在启动日志里输出一次**：
+
+```bash
+docker logs hopers 2>&1 | grep "初始密码"
+```
+
+取到后到 `/admin/login` 登录，进「账号信息」页改密。账号只在第一次创建，后续重启不会重新生成密码。详见「登录与权限」。
+
+应用进程以非 root 用户（uid 1000）运行。宿主机的 `.hopers` 下各目录若由 root 创建，属主是 `root:root`，容器内的非 root 进程写不进去，会报「创建数据库文件失败: Permission denied」。镜像的入口脚本会在启动时把挂载目录的属主改成 uid 1000，再降权运行应用，因此宿主机不需要为每个部署单独执行 `chown`，`docker pull` 后直接 `docker run` 即可。需要让应用以 root 运行时加 `-e HOPERS_RUN_AS_ROOT=1`。配置通过 `HOPERS_` 前缀的环境变量注入，嵌套项用双下划线分隔（如 `HOPERS_STORAGE__LOCAL__UPLOAD_DIR=/app/.hopers/uploads`）；单下划线只会形成顶层键，不会命中配置项。敏感值（对象存储密钥、数据库连接串）写在 `.env` 里，由 compose 注入容器。
+
+若报「创建数据库文件失败: Permission denied」，先确认镜像版本：`docker inspect --format '{{.Id}}' <镜像>` 看是否为最新构建。属主修正依赖入口脚本从连接串推导数据目录，推导失败时 `/app/.hopers/data` 不会被修正，报错即为此症状。`scripts/verify-entrypoint.sh` 可在本地复现该场景（需 Linux volume，macOS 的 bind mount 不做 uid 校验）。
+
+宿主机 nginx 做反向代理时，配置模板在 `docker/nginx/nginx.conf`，拷到宿主机 nginx 配置目录后按实际域名与端口改。页面与 CSS/JS 在编译期内嵌进二进制，由应用自身的 `/assets/*` 路由提供，nginx 不需要单独转发静态资源。
 
 ### 自动构建与推送
 
@@ -431,7 +447,7 @@ cp .env.example .env
 | `enable_docs` | 是否展示 API 文档入口；关闭后首页不再显示「API 文档」链接 |
 | `enable_admin` | 是否展示后台控制台入口；关闭后首页不再显示「进入控制台」链接 |
 
-开关只收起入口链接，对应页面仍可直接访问（控制台的登录与鉴权将在后续安全措施中补上）。开关可在「系统设置」页调整，保存后立即生效并写回 `config.toml`；也可以直接改配置文件后重启服务。
+开关只收起入口链接，对应页面仍可直接访问（控制台本身需要登录才能进入）。开关可在「系统设置」页调整，保存后立即生效并写回 `config.toml`；也可以直接改配置文件后重启服务。
 
 以环境变量方式启动（容器内没有配置文件）时没有文件可写，「系统设置」页的开关置灰不可点，改用环境变量 `HOPERS_SITE__ENABLE_DOCS` 与 `HOPERS_SITE__ENABLE_ADMIN`，重启服务生效。
 
@@ -447,18 +463,77 @@ curl -X PATCH http://localhost:3000/api/config/site \
 
 ## 页面入口
 
-| 路径 | 说明 |
-|------|------|
-| `/` | 产品白皮书首页（对外宣传页） |
-| `/docs` | API 文档 |
-| `/admin` | 控制台总览 |
-| `/admin/images` | 图片管理 |
-| `/admin/cache` | 缓存管理 |
-| `/admin/settings` | 系统设置 |
+| 路径 | 说明 | 需要登录 |
+|------|------|------|
+| `/` | 产品白皮书首页（对外宣传页） | 否 |
+| `/docs` | API 文档 | 否 |
+| `/admin` | 控制台总览 | 是 |
+| `/admin/images` | 图片管理 | 是 |
+| `/admin/cache` | 缓存管理 | 是 |
+| `/admin/monitor` | 系统监控 | 是 |
+| `/admin/settings` | 系统设置 | 是 |
+| `/admin/account` | 账号信息与修改密码 | 是 |
+| `/admin/login` | 登录页 | 否 |
+| `/admin/forgot-password` | 找回密码 | 否 |
+| `/admin/reset-password` | 重置密码 | 否 |
 
 > 前端页面源码位于项目根目录 `web/`，编译时通过 `include_str!` 内嵌进二进制，运行镜像内不含页面文件。
 >
 > 页面原型位于 `prototypes/`，是静态 HTML，双击即可离线打开评审。原型是需求的表达形式，开发页面前先读 `prototypes/overview.html`；实现与原型不一致时先查原型怎么定。用法见 `prototypes/README.md`。
+
+## 登录与权限
+
+控制台的页面与后台接口都需要登录：会话令牌放在 `HttpOnly` Cookie 里，服务端只存令牌哈希。登录需要图形验证码，登录连续失败达到阈值后账号会被锁定一段时间。
+
+首次启动会自动创建管理员账号，初始密码是强随机值，**只在启动日志里输出一次**，不落盘。日志里的原文长这样：
+
+```text
+WARN 已创建初始管理员账号: admin，初始密码: @Ks_Ke+o8##8Mc5r$nq3（仅本次显示，请立即登录并修改）
+```
+
+按部署方式取密码：
+
+```bash
+# Docker 容器
+docker logs hopers 2>&1 | grep "初始密码"
+
+# deploy.sh 编排（compose logs 不带 -f，打印完即退出）
+docker compose logs 2>&1 | grep "初始密码"
+
+# 本地直接运行
+cargo run --release 2>&1 | grep "初始密码"
+```
+
+容器重启、镜像更新、重复执行 `deploy.sh up` 都不会重新生成密码：账号只在第一次创建。密码丢了走「找回密码」，需要先配好 SMTP（`HOPERS_MAIL__*`）并给管理员账号填上邮箱（`HOPERS_AUTH__ADMIN_EMAIL`，重置链接发到这个邮箱）。
+
+管理员邮箱在首次启动时写入账号。如果启动时没填，之后补上配置再重启即可补写（只补空邮箱，不覆盖已有地址），日志里会出现「已为管理员账号补写邮箱」。
+
+| 接口 | 说明 |
+|------|------|
+| `GET /api/auth/captcha` | 获取图形验证码 |
+| `POST /api/auth/login` | 登录，返回会话 Cookie |
+| `POST /api/auth/logout` | 退出登录 |
+| `GET /api/auth/account` | 当前账号信息与权限点 |
+| `POST /api/auth/password/forgot` | 发起找回密码（发邮件） |
+| `POST /api/auth/password/reset` | 用邮件令牌重置密码 |
+| `POST /api/auth/password/change` | 修改当前账号密码 |
+
+图床的对外能力（`/upload`、`/images/{hash}`、`/api/images/query` 等）不受登录限制：那是产品对外的契约。后台的运维接口（`/api/system/*`、`/api/cache/*`、`/api/config/*`、`/api/monitor/*`）需要登录。
+
+找回密码依赖 SMTP，配置在 `.env` 或环境变量里（`HOPERS_MAIL__SMTP_HOST` 等）；未配置时接口明确报「发信失败」，不会静默跳过。
+
+## 系统监控
+
+「系统监控」菜单（`/admin/monitor`）按 tab 分四块呈现：
+
+| tab | 内容 |
+|---|---|
+| 系统信息 | CPU 核数与进程占用、进程内存占用（RSS）、可用内存、内存上限与使用率、进程与系统运行时长 |
+| 服务状态 | 数据库、存储后端、缓存目录、SMTP 通道的可用性 |
+| 请求统计 | 按接口类别（系统接口、后台页面、认证接口、缓存接口等）统计成功与失败次数、平均耗时 |
+| 数据统计 | 图片数与占用、文件夹数、缓存数与占用、账号数、会话数 |
+
+内存上限取容器 cgroup 限额；没有容器限额时取系统物理内存，并在响应里用 `limit_source` 标明来源。
 
 ## 支持格式
 
