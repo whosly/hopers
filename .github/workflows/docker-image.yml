@@ -222,11 +222,24 @@ jobs:
           fi
 
           # 页面在编译期内嵌进二进制,这里逐条确认页面确实来自本次构建
-          for path in / /docs /admin /admin/images /admin/cache /admin/settings; do
+          for path in / /docs /admin/login /admin/forgot-password /admin/reset-password; do
             code=$(docker exec hopers-smoke curl -s -o /dev/null -w '%{http_code}' "http://localhost:3000${path}")
             echo "${path} -> ${code}"
             [ "$code" = "200" ] || { echo "页面 ${path} 返回 ${code}"; exit 1; }
           done
+
+          # 后台页面需要登录:未带会话时应重定向到登录页。
+          # 这条断言同时确认登录守卫生效,只做静态检查发现不了。
+          for path in /admin /admin/images /admin/cache /admin/monitor /admin/settings /admin/account; do
+            code=$(docker exec hopers-smoke curl -s -o /dev/null -w '%{http_code}' "http://localhost:3000${path}")
+            echo "${path} -> ${code}"
+            [ "$code" = "303" ] || { echo "页面 ${path} 返回 ${code},应为 303(重定向到登录页)"; exit 1; }
+          done
+
+          # 后台接口未带会话时应拒绝
+          code=$(docker exec hopers-smoke curl -s -o /dev/null -w '%{http_code}' "http://localhost:3000/api/monitor/system")
+          echo "/api/monitor/system -> ${code}"
+          [ "$code" = "401" ] || { echo "监控接口未登录返回 ${code},应为 401"; exit 1; }
 
       - name: 清理冒烟容器
         if: always()

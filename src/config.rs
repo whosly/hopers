@@ -1222,40 +1222,57 @@ port = 3000
         assert_eq!(server.port, 3000);
     }
 
-    /// 仓库里的 `.env` 与 `.env.example` 必须能被 dotenv 正常解析
+    /// 仓库里的 `.env.example` 必须能被 dotenv 正常解析
     ///
     /// 值里有空格时必须加引号，否则 dotenv 解析直接失败：
     /// 失败会让整个服务起不来，而报错信息里只有行号，很难联想到是哪个键。
+    ///
+    /// `.env` 只在本地存在（已 gitignore，不入库），存在时一并校验；
+    /// 不存在直接跳过——CI 环境没有这个文件，缺失属于正常情况。
     #[test]
     fn repo_dotenv_files_are_parseable() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
 
-        for name in [".env", ".env.example"] {
-            let path = root.join(name);
-            std::fs::read_to_string(&path)
-                .unwrap_or_else(|e| panic!("读取 {} 失败: {}", path.display(), e));
+        // 模板入库，必须存在且可解析
+        assert_dotenv_parses(&root.join(".env.example"), ".env.example");
 
-            let iter = dotenvy::from_path_iter(&path)
-                .unwrap_or_else(|e| panic!("读取 {} 失败: {}", path.display(), e));
-
-            let mut parsed = 0usize;
-            for entry in iter {
-                match entry {
-                    Ok((key, _)) => {
-                        assert!(
-                            key.starts_with("HOPERS_"),
-                            "{} 里的键 {} 不带 HOPERS_ 前缀",
-                            name,
-                            key
-                        );
-                        parsed += 1;
-                    }
-                    Err(err) => panic!("{} 解析失败: {}", name, err),
-                }
-            }
-
-            assert!(parsed > 0, "{} 没有解析出任何配置项", name);
+        // 本地私密文件，不存在时跳过
+        let local = root.join(".env");
+        if local.exists() {
+            assert_dotenv_parses(&local, ".env");
         }
+    }
+
+    /// 断言 dotenv 文件能解析，且每个键都带 `HOPERS_` 前缀
+    fn assert_dotenv_parses(path: &std::path::Path, name: &str) {
+        let content = std::fs::read_to_string(path)
+            .unwrap_or_else(|e| panic!("读取 {} 失败: {}", path.display(), e));
+
+        let iter = dotenvy::from_path_iter(path)
+            .unwrap_or_else(|e| panic!("读取 {} 失败: {}", path.display(), e));
+
+        let mut parsed = 0usize;
+        for entry in iter {
+            match entry {
+                Ok((key, _)) => {
+                    assert!(
+                        key.starts_with("HOPERS_"),
+                        "{} 里的键 {} 不带 HOPERS_ 前缀",
+                        name,
+                        key
+                    );
+                    parsed += 1;
+                }
+                Err(err) => panic!("{} 解析失败: {}", name, err),
+            }
+        }
+
+        assert!(parsed > 0, "{} 没有解析出任何配置项", name);
+        assert!(
+            content.contains("HOPERS_"),
+            "{} 里有键但正文没有 HOPERS_ 前缀，说明文件内容异常",
+            name
+        );
     }
 
     /// `.env` 里的布尔值与数值按配置结构反序列化
