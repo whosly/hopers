@@ -215,6 +215,8 @@ cd hopers
 cargo run --release
 ```
 
+首次启动会自动创建管理员账号 `admin`，初始密码是强随机值，**只在启动日志里输出一次**（上面的终端输出里，往下翻找「初始密码」）。取到后到 `/admin/login` 登录并改密。
+
 ### Docker 运行
 
 用 `deploy.sh` 编排（推荐）：它负责准备数据目录、启停容器并等待健康检查通过。
@@ -255,6 +257,14 @@ docker run --pull always -d \
 ```
 
 数据目录统一收在 `.hopers` 下：`uploads`（原图）、`cache`（转换缓存）、`data`（SQLite 库）、`logs`（日志）。容器内路径与宿主机同名，`.hopers/uploads` 这样的相对路径在两边解析到同一个位置，改配置时不用记两套路径。
+
+首次启动会自动创建管理员账号 `admin`，初始密码是强随机值，**只在启动日志里输出一次**：
+
+```bash
+docker logs hopers 2>&1 | grep "初始密码"
+```
+
+取到后到 `/admin/login` 登录，进「账号信息」页改密。账号只在第一次创建，后续重启不会重新生成密码。详见「登录与权限」。
 
 应用进程以非 root 用户（uid 1000）运行。宿主机的 `.hopers` 下各目录若由 root 创建，属主是 `root:root`，容器内的非 root 进程写不进去，会报「创建数据库文件失败: Permission denied」。镜像的入口脚本会在启动时把挂载目录的属主改成 uid 1000，再降权运行应用，因此宿主机不需要为每个部署单独执行 `chown`，`docker pull` 后直接 `docker run` 即可。需要让应用以 root 运行时加 `-e HOPERS_RUN_AS_ROOT=1`。配置通过 `HOPERS_` 前缀的环境变量注入，嵌套项用双下划线分隔（如 `HOPERS_STORAGE__LOCAL__UPLOAD_DIR=/app/.hopers/uploads`）；单下划线只会形成顶层键，不会命中配置项。敏感值（对象存储密钥、数据库连接串）写在 `.env` 里，由 compose 注入容器。
 
@@ -475,11 +485,28 @@ curl -X PATCH http://localhost:3000/api/config/site \
 
 控制台的页面与后台接口都需要登录：会话令牌放在 `HttpOnly` Cookie 里，服务端只存令牌哈希。登录需要图形验证码，登录连续失败达到阈值后账号会被锁定一段时间。
 
-首次启动会自动创建管理员账号，初始密码是强随机值，**只在启动日志里输出一次**，不落盘：
+首次启动会自动创建管理员账号，初始密码是强随机值，**只在启动日志里输出一次**，不落盘。日志里的原文长这样：
+
+```text
+WARN 已创建初始管理员账号: admin，初始密码: @Ks_Ke+o8##8Mc5r$nq3（仅本次显示，请立即登录并修改）
+```
+
+按部署方式取密码：
 
 ```bash
+# Docker 容器
 docker logs hopers 2>&1 | grep "初始密码"
+
+# deploy.sh 编排（compose logs 不带 -f，打印完即退出）
+docker compose logs 2>&1 | grep "初始密码"
+
+# 本地直接运行
+cargo run --release 2>&1 | grep "初始密码"
 ```
+
+容器重启、镜像更新、重复执行 `deploy.sh up` 都不会重新生成密码：账号只在第一次创建。密码丢了走「找回密码」，需要先配好 SMTP（`HOPERS_MAIL__*`）并给管理员账号填上邮箱（`HOPERS_AUTH__ADMIN_EMAIL`，重置链接发到这个邮箱）。
+
+管理员邮箱在首次启动时写入账号。如果启动时没填，之后补上配置再重启即可补写（只补空邮箱，不覆盖已有地址），日志里会出现「已为管理员账号补写邮箱」。
 
 | 接口 | 说明 |
 |------|------|

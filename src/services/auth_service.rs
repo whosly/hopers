@@ -339,6 +339,7 @@ fn ensure_password_strength(password: &str, config: &AppConfig) -> Result<(), Ap
 ///
 /// 账号已存在时不做任何事：这是幂等操作，容器重启不会重复创建。
 /// 初始密码是强随机值，只在本次创建的启动日志里输出一次。
+/// 账号已存在但邮箱为空时，用配置里的管理员邮箱补上（只补空，不覆盖）。
 pub async fn ensure_admin_account(
     db: &DatabaseConnection,
     config: &AppConfig,
@@ -349,7 +350,19 @@ pub async fn ensure_admin_account(
         .await
         .map_err(|e| AppError::with_detail(ErrorCode::Internal, format!("查询账号失败: {}", e)))?;
 
-    if existing.is_some() {
+    if let Some(account) = existing {
+        // 邮箱只在创建时写入一次：运维常是先起服务、后补管理员邮箱，
+        // 账号已存在但邮箱为空时补上，否则找回密码永远查不到这个账号。
+        // 只补空邮箱，不覆盖运维手工改过的地址。
+        if account.email.trim().is_empty() && !config.auth.admin_email.trim().is_empty() {
+            let mut model = user::ActiveModel::from(account);
+            model.email = Set(config.auth.admin_email.clone());
+            model.updated_at = Set(Utc::now());
+            model.update(db).await.map_err(|e| {
+                AppError::with_detail(ErrorCode::Internal, format!("更新管理员邮箱失败: {}", e))
+            })?;
+            info!("已为管理员账号补写邮箱: {}", config.auth.admin_email);
+        }
         return Ok(());
     }
 
@@ -423,6 +436,7 @@ fn generate_initial_password() -> Result<String, AppError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sea_orm_migration::MigratorTrait;
 
     #[test]
     fn initial_password_meets_policy() {
@@ -445,5 +459,108 @@ mod tests {
         let (token, hash) = generate_reset_token();
         assert_ne!(token, hash);
         assert_eq!(hash.len(), 64);
+    }
+
+    /// 在内存 SQLite 上建库并跑完迁移
+    async fn migrated_connection() -> DatabaseConnection {
+        let db = sea_orm::Database::connect("sqlite::memory:")
+            .await
+            .expect("连接内存数据库失败");
+        crate::migrations::Migrator::up(&db, None)
+            .await
+            .expect("执行迁移失败");
+        db
+    }
+
+    /// 构造一份只改了管理员邮箱的配置
+    fn config_with_admin_email(email: &str) -> AppConfig {
+        let mut config = AppConfig::default();
+        config.auth.admin_email = email.to_string();
+        config
+    }
+
+    /// 账号已存在但邮箱为空时，补上配置里的管理员邮箱
+    ///
+    /// 运维常先起服务、后补邮箱；不补的话找回密码按邮箱查账号，
+    /// 永远查不到这个账号。
+    #[tokio::test]
+    async fn fills_missing_email_on_existing_account() {
+        let db = migrated_connection().await;
+        let config = config_with_admin_email("");
+
+        ensure_admin_account(&db, &config)
+            .await
+            .expect("创建管理员失败");
+
+        let account = user::Entity::find()
+            .one(&db)
+            .await
+            .expect("查询账号失败")
+            .expect("账号不存在");
+        assert!(account.email.is_empty(), "初次创建时邮箱应为空");
+
+        // 运维补上邮箱后重启
+        let config = config_with_admin_email("admin@example.com");
+        ensure_admin_account(&db, &config)
+            .await
+            .expect("补写邮箱失败");
+
+        let account = user::Entity::find()
+            .one(&db)
+            .await
+            .expect("查询账号失败")
+            .expect("账号不存在");
+        assert_eq!(account.email, "admin@example.com");
+    }
+
+    /// 已有邮箱不被配置覆盖
+    #[tokio::test]
+    async fn keeps_existing_email() {
+        let db = migrated_connection().await;
+
+        ensure_admin_account(&db, &config_with_admin_email("first@example.com"))
+            .await
+            .expect("创建管理员失败");
+
+        ensure_admin_account(&db, &config_with_admin_email("second@example.com"))
+            .await
+            .expect("再次创建管理员失败");
+
+        let account = user::Entity::find()
+            .one(&db)
+            .await
+            .expect("查询账号失败")
+            .expect("账号不存在");
+        assert_eq!(account.email, "first@example.com");
+    }
+
+    /// 重复启动不会重复创建账号，也不会重新生成密码
+    #[tokio::test]
+    async fn is_idempotent_across_restarts() {
+        let db = migrated_connection().await;
+        let config = config_with_admin_email("admin@example.com");
+
+        ensure_admin_account(&db, &config)
+            .await
+            .expect("创建管理员失败");
+
+        let first = user::Entity::find()
+            .one(&db)
+            .await
+            .expect("查询账号失败")
+            .expect("账号不存在");
+
+        ensure_admin_account(&db, &config)
+            .await
+            .expect("再次创建管理员失败");
+
+        let all = user::Entity::find().all(&db).await.expect("查询账号失败");
+        assert_eq!(all.len(), 1, "重复启动不应重复创建账号");
+
+        let second = all.into_iter().next().expect("账号不存在");
+        assert_eq!(
+            first.password_hash, second.password_hash,
+            "重复启动不应重新生成密码"
+        );
     }
 }
