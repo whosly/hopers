@@ -589,7 +589,9 @@ docker compose logs 2>&1 | grep "初始密码"
 cargo run --release 2>&1 | grep "初始密码"
 ```
 
-容器重启、镜像更新、重复执行 `deploy.sh up` 都不会重新生成密码：账号只在第一次创建。密码丢了走「找回密码」，需要先配好 SMTP（`HOPERS_MAIL__*`）并给管理员账号填上邮箱（`HOPERS_AUTH__ADMIN_EMAIL`，重置链接发到这个邮箱）。
+容器重启、镜像更新、重复执行 `deploy.sh up` 都不会重新生成密码：账号只在第一次创建。密码丢了走「找回密码」，需要三样东西：配好 SMTP（`HOPERS_MAIL__*`）、给管理员账号填邮箱（`HOPERS_AUTH__ADMIN_EMAIL`，重置链接发到这个邮箱）、配好对外访问地址（`HOPERS_AUTH__PUBLIC_BASE_URL`）。
+
+`HOPERS_AUTH__PUBLIC_BASE_URL` 必须是带 `http://` 或 `https://` 的绝对地址，例如 `https://img.example.com` 或本地调试用的 `http://localhost:3000`。留空或只填主机名时不会发信：相对路径在邮件里既打不开也点不了。不采信请求 Host 头，因为它可以被伪造，链接指向攻击者域名会泄露重置令牌。邮件同时提供 HTML 正文，重置链接可直接点击，也保留纯文本地址供复制。
 
 管理员邮箱以 `HOPERS_AUTH__ADMIN_EMAIL` 为准，每次启动都会同步到管理员账号：改了配置重启即生效，日志里出现「已将管理员邮箱同步为配置值」。配置留空时不覆盖已有邮箱，避免把能用来找回密码的地址清掉。手工改库里的邮箱会在下次启动被配置值覆盖。
 

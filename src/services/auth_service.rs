@@ -42,6 +42,26 @@ pub struct ClientContext {
     pub user_agent: String,
 }
 
+/// 对外访问地址
+///
+/// 重置链接必须是绝对地址：邮件客户端不会把 `/admin/...` 这类相对路径
+/// 识别成可点击链接，用户收到也打不开。不采信请求 Host 头——它可以被
+/// 伪造，链接一旦指向攻击者域名，令牌就会随点击泄露。
+fn public_base_url(config: &AppConfig) -> Result<String, AppError> {
+    let base = config.auth.public_base_url.trim().trim_end_matches('/');
+    let valid_scheme = ["http://", "https://"]
+        .iter()
+        .any(|scheme| base.starts_with(scheme) && base.len() > scheme.len());
+
+    if !valid_scheme {
+        return Err(AppError::with_detail(
+            ErrorCode::MailDeliveryFailed,
+            "未配置有效的对外访问地址 HOPERS_AUTH__PUBLIC_BASE_URL（需以 http:// 或 https:// 开头）",
+        ));
+    }
+    Ok(base.to_string())
+}
+
 /// 生成密码重置令牌
 ///
 /// 令牌明文只在邮件链接里出现一次，库里只存哈希。
@@ -159,6 +179,9 @@ pub async fn request_password_reset(
         ));
     }
 
+    // 配置校验放在生成令牌之前：地址不合法就不写一条永远用不上的令牌
+    let base = public_base_url(config)?;
+
     // 邮箱维度限频：防止邮件轰炸
     rate_limit::limiter().check(
         "reset:email",
@@ -194,12 +217,7 @@ pub async fn request_password_reset(
     })?;
 
     // 重置链接指向前端页面，由前端把令牌交给重置接口
-    let base = config.auth.public_base_url.trim();
-    let reset_url = format!(
-        "{}/admin/reset-password?token={}",
-        base.trim_end_matches('/'),
-        token
-    );
+    let reset_url = format!("{}/admin/reset-password?token={}", base, token);
 
     mail::send_password_reset(
         &config.mail,
@@ -437,6 +455,26 @@ fn generate_initial_password() -> Result<String, AppError> {
 mod tests {
     use super::*;
     use sea_orm_migration::MigratorTrait;
+
+    /// 重置链接的对外地址必须是绝对地址
+    ///
+    /// 相对路径在邮件里既打不开也点不了；伪造的 Host 头不能作为地址来源。
+    #[test]
+    fn public_base_url_requires_absolute_address() {
+        let mut config = AppConfig::default();
+
+        config.auth.public_base_url = String::new();
+        assert!(public_base_url(&config).is_err());
+
+        config.auth.public_base_url = "localhost:3000".to_string();
+        assert!(public_base_url(&config).is_err());
+
+        config.auth.public_base_url = "https://".to_string();
+        assert!(public_base_url(&config).is_err());
+
+        config.auth.public_base_url = " https://example.com/ ".to_string();
+        assert_eq!(public_base_url(&config).unwrap(), "https://example.com");
+    }
 
     #[test]
     fn initial_password_meets_policy() {

@@ -6,7 +6,7 @@
 //! 不能静默跳过——否则用户会以为邮件已发出。
 
 use lettre::message::header::ContentType;
-use lettre::message::{Mailbox, SinglePart};
+use lettre::message::{Mailbox, MultiPart, SinglePart};
 use lettre::transport::smtp::authentication::Credentials;
 use lettre::{Address, AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
 use tracing::{info, warn};
@@ -35,7 +35,7 @@ fn build_mailbox(address: &str, name: &str) -> Result<Mailbox, AppError> {
     Ok(Mailbox::new(display, parsed))
 }
 
-/// 邮件正文模板
+/// 邮件正文模板（纯文本版）
 ///
 /// 密码重置链接单独成行，便于客户端自动识别为链接。
 fn build_body(reset_url: &str, expires_minutes: i64) -> String {
@@ -50,6 +50,78 @@ fn build_body(reset_url: &str, expires_minutes: i64) -> String {
         expires = expires_minutes,
         reset_url = reset_url
     )
+}
+
+/// HTML 里的特殊字符转义
+///
+/// 链接来自配置项，不能假设它不含 `&`、引号等字符；
+/// 直接拼进 href 会破坏标签，甚至注入额外属性。
+fn escape_html(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for ch in input.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#39;"),
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
+/// 邮件正文模板（HTML 版）
+///
+/// 纯文本里即使写了完整 URL，也不是所有客户端都会自动识别成链接；
+/// HTML 版用 `<a>` 显式给出可点击入口，同时保留 URL 文本供复制。
+fn build_html_body(reset_url: &str, expires_minutes: i64) -> String {
+    let escaped = escape_html(reset_url);
+    format!(
+        "<p>你收到这封邮件是因为有人对 HOPERS 控制台账号发起了密码找回。</p>\
+         <p>请在 {expires} 分钟内打开下面的链接重置密码：</p>\
+         <p><a href=\"{url}\">重置密码</a></p>\
+         <p>如果链接无法点击，请复制下面地址到浏览器：</p>\
+         <p>{url}</p>\
+         <p>如果不是你自己发起的操作，忽略这封邮件即可，密码不会被改动。</p>",
+        expires = expires_minutes,
+        url = escaped
+    )
+}
+
+/// 构造重置邮件
+///
+/// 纯文本与 HTML 两个版本一起发出：前者保证任何客户端都能读到地址，
+/// 后者提供可直接点击的链接。
+fn build_message(
+    from: Mailbox,
+    to: Mailbox,
+    reset_url: &str,
+    expires_minutes: i64,
+) -> Result<Message, AppError> {
+    Message::builder()
+        .from(from)
+        .to(to)
+        .subject("HOPERS 密码重置")
+        .multipart(
+            MultiPart::alternative()
+                .singlepart(
+                    SinglePart::builder()
+                        .header(ContentType::TEXT_PLAIN)
+                        .body(build_body(reset_url, expires_minutes)),
+                )
+                .singlepart(
+                    SinglePart::builder()
+                        .header(ContentType::TEXT_HTML)
+                        .body(build_html_body(reset_url, expires_minutes)),
+                ),
+        )
+        .map_err(|e| {
+            AppError::with_detail(
+                ErrorCode::MailDeliveryFailed,
+                format!("构造邮件失败: {}", e),
+            )
+        })
 }
 
 /// 发送密码重置邮件
@@ -72,22 +144,7 @@ pub async fn send_password_reset(
 
     let from = build_mailbox(&config.from_address, &config.from_name)?;
     let to = build_mailbox(to_address, to_name)?;
-
-    let email = Message::builder()
-        .from(from)
-        .to(to)
-        .subject("HOPERS 密码重置")
-        .singlepart(
-            SinglePart::builder()
-                .header(ContentType::TEXT_PLAIN)
-                .body(build_body(reset_url, expires_minutes)),
-        )
-        .map_err(|e| {
-            AppError::with_detail(
-                ErrorCode::MailDeliveryFailed,
-                format!("构造邮件失败: {}", e),
-            )
-        })?;
+    let email = build_message(from, to, reset_url, expires_minutes)?;
 
     // 465 端口走隐式 TLS（连接建立后直接握手），其余端口用 STARTTLS 升级
     let mut builder = if config.use_ssl {
@@ -145,5 +202,45 @@ mod tests {
         let body = build_body("https://example.com/reset?token=abc", 30);
         assert!(body.contains("https://example.com/reset?token=abc"));
         assert!(body.contains("30"));
+    }
+
+    /// HTML 版要有真正的可点击链接，不能只靠客户端识别纯文本 URL
+    #[test]
+    fn html_body_has_clickable_link() {
+        let url = "https://example.com/admin/reset-password?token=abc";
+        let body = build_html_body(url, 30);
+        assert!(body.contains(&format!("<a href=\"{}\">重置密码</a>", url)));
+        assert!(body.contains(url), "链接也要以文本给出，供复制使用");
+        assert!(body.contains("30"));
+    }
+
+    /// 实际发出的邮件要带 HTML 版本
+    ///
+    /// 正文经 MIME 传输编码，锚点本身由 build_html_body 的用例验证；
+    /// 这里只确认客户端拿得到 HTML 这个 alternative。
+    #[test]
+    fn message_contains_html_alternative() {
+        let from = build_mailbox("from@example.com", "").expect("发件地址无效");
+        let to = build_mailbox("to@example.com", "").expect("收件地址无效");
+        let message = build_message(
+            from,
+            to,
+            "https://example.com/admin/reset-password?token=abc",
+            30,
+        )
+        .expect("构造邮件失败");
+        let formatted = message.formatted();
+        let raw = String::from_utf8_lossy(&formatted);
+
+        assert!(raw.contains("multipart/alternative"));
+        assert!(raw.contains("text/html"));
+    }
+
+    /// 地址来自配置，拼进 href 前必须转义
+    #[test]
+    fn html_body_escapes_special_characters() {
+        let body = build_html_body("https://example.com/reset?a=1&b=2", 30);
+        assert!(body.contains("a=1&amp;b=2"));
+        assert!(!body.contains("a=1&b=2"));
     }
 }

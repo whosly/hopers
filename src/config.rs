@@ -349,6 +349,10 @@ pub struct AuthConfig {
     /// 登录尝试频率限制窗口（秒）
     pub login_rate_window_seconds: u64,
     /// 外部访问地址，用于拼装密码重置链接
+    ///
+    /// 必须是带 http:// 或 https:// 的绝对地址。留空时找回密码会发信失败：
+    /// 相对路径在邮件里既打不开也点不了。不采信请求 Host 头——它可伪造，
+    /// 链接指向攻击者域名会泄露令牌。
     #[serde(default)]
     pub public_base_url: String,
     /// 可信代理地址列表，逗号分隔
