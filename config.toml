@@ -63,8 +63,9 @@ secret_access_key = ""
 level = "info"
 # 是否启用日志颜色
 enable_color = true
-# 日志目录路径（留空表示只输出到控制台）
-log_dir = ""
+# 日志目录路径。相对路径按程序工作目录解析,容器内即 /app 下同名目录。
+# 留空表示只输出到控制台,不落文件。
+log_dir = ".hopers/logs"
 # 日志文件大小限制（0表示仅按天轮转）
 max_log_size = "10MB"
 

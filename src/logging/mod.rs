@@ -2,13 +2,22 @@ pub mod rotating_writer;
 
 pub use rotating_writer::HybridRotatingWriter;
 
-use std::io::Write;
+use std::io::{IsTerminal, Write};
 use std::path::Path;
 use tracing::info;
 use tracing_appender::non_blocking;
 use tracing_subscriber::{self, EnvFilter, fmt, prelude::*};
 
 use crate::config::AppConfig;
+
+/// 是否输出 ANSI 颜色
+///
+/// 配置项 `logging.enable_color` 只表示「允许着色」，实际还要看标准输出是不是终端：
+/// 输出被重定向到文件、管道或日志采集器时，转义序列只是噪音，
+/// 某些查看器还会把转义码后面的正文（含中文）一起吞掉。
+fn color_enabled(config: &AppConfig) -> bool {
+    config.logging.enable_color && std::io::stdout().is_terminal()
+}
 
 /// 初始化日志系统
 pub fn init_logging(config: &AppConfig) {
@@ -24,10 +33,13 @@ pub fn init_logging(config: &AppConfig) {
 
     let registry = tracing_subscriber::registry().with(filter);
 
+    // 颜色只在终端输出时启用
+    let color = color_enabled(config);
+
     if config.logging.log_dir.is_empty() {
         // 只输出到控制台
         let fmt_layer = fmt::layer()
-            .with_ansi(config.logging.enable_color)
+            .with_ansi(color)
             .with_target(false)
             .with_thread_ids(false)
             .with_thread_names(false)
@@ -35,7 +47,7 @@ pub fn init_logging(config: &AppConfig) {
 
         registry.with(fmt_layer).init();
 
-        if config.logging.enable_color {
+        if color {
             info!(
                 "日志系统已初始化: 级别={}, 输出=控制台(彩色)",
                 config.logging.level
@@ -58,7 +70,7 @@ pub fn init_logging(config: &AppConfig) {
 
         // 创建控制台输出层
         let console_layer = fmt::layer()
-            .with_ansi(config.logging.enable_color)
+            .with_ansi(color)
             .with_target(false)
             .with_thread_ids(false)
             .with_thread_names(false)

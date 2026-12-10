@@ -59,8 +59,9 @@ COPY --from=builder /app/target/release/hopers /app/hopers
 
 # 创建必要的目录
 # 数据目录统一收在 .hopers 下,与 config.toml 的默认相对路径一致
+# config 是容器内自动生成配置文件的落点,站点入口开关回写到这里
 # 挂载覆盖后目录属主来自宿主机,镜像内的准备只覆盖直接 docker run 的场景
-RUN mkdir -p /app/.hopers/uploads /app/.hopers/cache /app/.hopers/data /app/.hopers/logs \
+RUN mkdir -p /app/.hopers/uploads /app/.hopers/cache /app/.hopers/data /app/.hopers/logs /app/.hopers/config \
     && chown -R hopers:hopers /app
 
 # 入口脚本:修正挂载目录属主后降权运行应用

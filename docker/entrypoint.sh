@@ -21,14 +21,21 @@ APP_UID=1000
 APP_GID=1000
 
 # 需要可写的目录:
-#   上传目录、缓存目录、SQLite 数据目录
+#   上传目录、缓存目录、SQLite 数据目录、日志目录、配置文件所在目录
 # SQLite 的库文件路径含在连接串里,取其所在目录
-# 日志目录默认留空(只输出到控制台),留空时不处理
 # 默认值与 src/config.rs 的默认值一致:统一收在 .hopers 下,
 # 宿主机与容器用同一套相对路径
 upload_dir="${HOPERS_STORAGE__LOCAL__UPLOAD_DIR:-.hopers/uploads}"
 cache_dir="${HOPERS_CACHE__CACHE_DIR:-.hopers/cache}"
-log_dir="${HOPERS_LOGGING__LOG_DIR:-}"
+log_dir="${HOPERS_LOGGING__LOG_DIR:-.hopers/logs}"
+
+# 配置文件路径:容器首次启动时按模板自动生成,站点入口开关回写到这个文件。
+# 这里取它的父目录——新建文件只需要父目录可写,不用递归处理目录树。
+config_file="${HOPERS_CONFIG_FILE:-.hopers/config/config.toml}"
+case "$config_file" in
+  */*) config_dir="${config_file%/*}" ;;
+  *) config_dir="" ;;
+esac
 
 # SQLite 连接串形如 sqlite:./.hopers/data/images.db,取库文件所在目录;
 # 非 SQLite 后端没有本地库文件,不需要处理
@@ -69,7 +76,7 @@ fi
 # 已是目标用户时无需修正属主,直接运行
 # 用 --user 指定了其他用户时同理:属主不由本脚本决定
 if [ "$(id -u)" = "0" ]; then
-  for dir in "$upload_dir" "$cache_dir" "$database_dir" "$log_dir"; do
+  for dir in "$upload_dir" "$cache_dir" "$database_dir" "$log_dir" "$config_dir"; do
     [ -n "$dir" ] || continue
     path=$(resolve_dir "$dir")
     # 目录不存在时跳过:应用启动时会自行创建

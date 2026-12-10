@@ -55,7 +55,7 @@ CONTAINER_UID=1000
 CONTAINER_GID=1000
 # 数据目录统一收在 .hopers 下,与 config.toml 的默认相对路径一致
 DATA_ROOT=".hopers"
-DATA_DIRS=("${DATA_ROOT}/uploads" "${DATA_ROOT}/cache" "${DATA_ROOT}/data" "${DATA_ROOT}/logs")
+DATA_DIRS=("${DATA_ROOT}/uploads" "${DATA_ROOT}/cache" "${DATA_ROOT}/data" "${DATA_ROOT}/logs" "${DATA_ROOT}/config")
 
 # compose 文件读取这两个变量决定镜像名与端口映射
 export DEPLOY_IMAGE="$IMAGE"

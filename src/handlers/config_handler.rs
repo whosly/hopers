@@ -22,7 +22,7 @@ pub async fn update_site_config(
 ) -> Result<Json<SiteConfigResponse>, AppError> {
     if config_file_path().is_none() {
         return Err(AppError::BadRequest(
-            "当前以环境变量方式启动，没有配置文件可写；请改用环境变量 HOPERS_SITE__ENABLE_DOCS 与 HOPERS_SITE__ENABLE_ADMIN"
+            "当前没有可写的配置文件，站点入口开关无法保存；请改用环境变量 HOPERS_SITE__ENABLE_DOCS 与 HOPERS_SITE__ENABLE_ADMIN"
                 .to_string(),
         ));
     }

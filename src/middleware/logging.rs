@@ -8,7 +8,7 @@ pub async fn log_requests(
     request: axum::http::Request<axum::body::Body>,
     next: Next,
 ) -> Response {
-    let method = request.method().clone();
+    let method = request.method().as_str().to_string();
     let uri = request.uri().clone();
     let client_ip = addr.ip();
 
@@ -25,19 +25,18 @@ pub async fn log_requests(
         (latency.as_nanos(), "ns")
     };
 
-    // 根据状态码选择背景色和前景色（加粗）
+    // 状态码只写纯文本，不在这里拼 ANSI 转义序列：
+    // 转义序列写进消息正文后，控制台会把它原样打印成 `\x1b[...`，
+    // JSON 日志文件里也会多出无意义的控制字符；
+    // 颜色统一由 tracing 的 ANSI 开关控制（见 src/logging/mod.rs）。
+    //
+    // 各列的宽度对齐依赖格式化时的填充：`http::Method` 的 Display 走
+    // `write_str`，会绕过宽度设置，所以方法列先转成字符串再格式化。
     let status_code = response.status().as_u16();
-    let status_display = match status_code {
-        200..=299 => format!("\x1b[1;30;42m {:>3} \x1b[0m", status_code), // 加粗黑字绿底
-        300..=399 => format!("\x1b[1;30;43m {:>3} \x1b[0m", status_code), // 加粗黑字黄底
-        400..=499 => format!("\x1b[1;37;41m {:>3} \x1b[0m", status_code), // 加粗白字红底
-        500..=599 => format!("\x1b[1;37;45m {:>3} \x1b[0m", status_code), // 加粗白字紫底
-        _ => format!(" {:>3} ", status_code),                             // 无色
-    };
 
     info!(
-        "{} {:>4} | {:<15} | {:>4}{} | {}",
-        status_display, method, client_ip, time_value, time_unit, uri
+        "{:>3} {:>4} | {:<15} | {:>4}{} | {}",
+        status_code, method, client_ip, time_value, time_unit, uri
     );
 
     response
