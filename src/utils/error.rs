@@ -30,7 +30,6 @@ use crate::models::ErrorResponse;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum ErrorCode {
     // ===== 通用与鉴权（1000 段）=====
-
     /// 未登录或登录已过期
     #[error("未登录或登录已过期")]
     Unauthorized,
@@ -71,6 +70,10 @@ pub enum ErrorCode {
     #[error("账号不存在")]
     AccountNotFound,
 
+    /// 密码重置令牌无效或已过期
+    #[error("重置链接无效或已过期")]
+    InvalidResetToken,
+
     /// 内部错误
     #[error("服务器内部错误")]
     Internal,
@@ -90,6 +93,7 @@ impl ErrorCode {
             Self::AccountLocked => 1010,
             Self::MailDeliveryFailed => 1011,
             Self::AccountNotFound => 1012,
+            Self::InvalidResetToken => 1013,
             Self::Internal => 1099,
         }
     }

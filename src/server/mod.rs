@@ -55,6 +55,38 @@ pub fn start_cache_cleanup_task(app_state: AppState, config: &AppConfig) -> Opti
     }))
 }
 
+/// 启动会话清理任务
+///
+/// 过期会话不会自动从表里消失：不清理的话会话表会随登录次数一直增长。
+/// 校验时丢弃过期会话只是不信任它，行还在库里。
+pub fn start_session_cleanup_task(app_state: AppState) -> JoinHandle<()> {
+    const CLEANUP_INTERVAL_SECONDS: u64 = 3600;
+
+    tokio::spawn(async move {
+        let mut interval =
+            tokio::time::interval(std::time::Duration::from_secs(CLEANUP_INTERVAL_SECONDS));
+        loop {
+            tokio::select! {
+                _ = interval.tick() => {
+                    let db_connection = app_state.db_pool().get_connection();
+                    match crate::auth::session::purge_expired(db_connection.as_ref()).await {
+                        Ok(count) if count > 0 => {
+                            info!("清理过期会话 {} 条", count);
+                        }
+                        Ok(_) => {}
+                        Err(e) => {
+                            error!("清理过期会话失败: {}", e);
+                        }
+                    }
+                }
+                _ = tokio::signal::ctrl_c() => {
+                    break;
+                }
+            }
+        }
+    })
+}
+
 /// 打印API接口信息
 pub fn print_api_info() {
     info!("页面入口:");
@@ -63,7 +95,9 @@ pub fn print_api_info() {
     info!("  控制台:   GET      /admin");
     info!("  图片管理: GET      /admin/images");
     info!("  缓存管理: GET      /admin/cache");
+    info!("  系统监控: GET      /admin/monitor");
     info!("  系统设置: GET      /admin/settings");
+    info!("  登录页:   GET      /admin/login");
     info!("API接口:");
     info!("  健康检查: GET      /health");
     info!("  上传图片: POST     /upload");
@@ -76,6 +110,14 @@ pub fn print_api_info() {
     info!("  缓存清理: POST     /api/cache/cleanup/auto");
     info!("  热度衰减: POST     /api/cache/decay");
     info!("  清空缓存: DEL      /api/cache/clear");
+    info!("  验证码:   GET      /api/auth/captcha");
+    info!("  登录:     POST     /api/auth/login");
+    info!("  退出:     POST     /api/auth/logout");
+    info!("  账号信息: GET      /api/auth/account");
+    info!("  找回密码: POST     /api/auth/password/forgot");
+    info!("  重置密码: POST     /api/auth/password/reset");
+    info!("  修改密码: POST     /api/auth/password/change");
+    info!("  监控接口: GET      /api/monitor/<system|services|requests|data>");
 }
 
 /// 运行服务器
@@ -94,6 +136,9 @@ pub async fn run_server() -> Result<(), Box<dyn std::error::Error>> {
     info!("启动图床服务...");
     info!("使用配置: {:#?}", config);
 
+    // 锚定请求计数起点：放在接收请求之前，运行时长才从服务启动算起
+    crate::middleware::metrics::init();
+
     // 初始化应用状态
     let app_state = match AppState::new().await {
         Ok(state) => {
@@ -108,6 +153,21 @@ pub async fn run_server() -> Result<(), Box<dyn std::error::Error>> {
 
     // 启动缓存自动清理任务
     let cleanup_task = start_cache_cleanup_task(app_state.clone(), config);
+
+    // 启动会话清理任务：过期会话不清理，表会一直增长
+    let session_cleanup_task = start_session_cleanup_task(app_state.clone());
+
+    // 首次启动时创建初始管理员
+    // 账号已存在时这一步是空操作：容器重启不会重复创建
+    if let Err(e) = services::auth_service::ensure_admin_account(
+        app_state.db_pool().get_connection().as_ref(),
+        config,
+    )
+    .await
+    {
+        eprintln!("创建初始管理员失败: {}", e);
+        std::process::exit(1);
+    }
 
     // 创建路由
     let app = create_routes(app_state, config);
@@ -147,6 +207,9 @@ pub async fn run_server() -> Result<(), Box<dyn std::error::Error>> {
     if let Some(task) = cleanup_task {
         task.abort();
     }
+
+    // 停止会话清理任务
+    session_cleanup_task.abort();
 
     Ok(())
 }

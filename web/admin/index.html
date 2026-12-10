@@ -23,16 +23,22 @@
     <nav class="admin-nav">
       <div class="nav-group">
         <div class="nav-group-title">运营</div>
-        <a href="/admin" class="nav-item" data-label="总览"><span class="ico">◈</span><span class="label">总览</span></a>
-        <a href="/admin/images" class="nav-item" data-label="图片管理"><span class="ico">▤</span><span class="label">图片管理</span><span class="tail" id="nav-img-count">—</span></a>
+        <a href="/admin" class="nav-item" data-perm="dashboard:view" data-label="总览"><span class="ico">◈</span><span class="label">总览</span></a>
+        <a href="/admin/images" class="nav-item" data-perm="image:manage" data-label="图片管理"><span class="ico">▤</span><span class="label">图片管理</span><span class="tail" id="nav-img-count">—</span></a>
       </div>
 
       <div class="nav-group">
         <div class="nav-group-title">运维</div>
-        <a href="/admin/cache" class="nav-item" data-label="缓存管理"><span class="ico">◔</span><span class="label">缓存管理</span><span class="tail" id="nav-cache-count">—</span></a>
-        <a href="/admin/settings" class="nav-item" data-label="系统设置"><span class="ico">⚙</span><span class="label">系统设置</span></a>
+        <a href="/admin/cache" class="nav-item" data-perm="cache:manage" data-label="缓存管理"><span class="ico">◔</span><span class="label">缓存管理</span><span class="tail" id="nav-cache-count">—</span></a>
+        <a href="/admin/monitor" class="nav-item" data-perm="monitor:view" data-label="系统监控"><span class="ico">◉</span><span class="label">系统监控</span></a>
+        <a href="/admin/settings" class="nav-item" data-perm="settings:manage" data-label="系统设置"><span class="ico">⚙</span><span class="label">系统设置</span></a>
       </div>
 
+      <div class="nav-group">
+        <div class="nav-group-title">账号</div>
+        <a href="/admin/account" class="nav-item" data-perm="account:view" data-label="账号信息">
+        <a href="#" class="nav-item" id="nav-logout" data-label="退出登录"><span class="ico">⏻</span><span class="label">退出登录</span></a><span class="ico">◑</span><span class="label">账号信息</span></a>
+      </div>
       <div class="nav-group">
         <div class="nav-group-title">资源</div>
         <a href="/docs" class="nav-item" data-label="API 文档"><span class="ico">◇</span><span class="label">API 文档</span></a>

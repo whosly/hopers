@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>登录 · HOPERS 控制台</title>
+<link rel="stylesheet" href="/assets/theme.css?v={{ASSET_VERSION}}">
+<link rel="stylesheet" href="/assets/admin.css?v={{ASSET_VERSION}}">
+<style>
+/* 登录页是独立页面：不套控制台外壳，只保留品牌与表单 */
+.auth-page {
+    min-height: 100vh;
+    display: grid;
+    place-items: center;
+    padding: var(--space-6);
+}
+
+.auth-card {
+    width: 100%;
+    max-width: 400px;
+    background: var(--gradient-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-lg);
+    padding: var(--space-6);
+}
+
+.auth-brand {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    margin-bottom: var(--space-6);
+}
+
+.auth-brand .brand-mark {
+    width: 42px;
+    height: 42px;
+    display: grid;
+    place-items: center;
+    border-radius: var(--radius-md);
+    background: var(--gradient-brand);
+    color: #fff;
+    font-weight: 700;
+    font-size: 20px;
+}
+
+.auth-brand .name {
+    display: block;
+    font-weight: 700;
+    font-size: 17px;
+    letter-spacing: 0.02em;
+}
+
+.auth-brand .env {
+    display: block;
+    font-size: 12px;
+    color: var(--text-muted);
+}
+
+.auth-title {
+    font-size: 19px;
+    font-weight: 700;
+    margin-bottom: var(--space-2);
+}
+
+.auth-sub {
+    font-size: 13px;
+    color: var(--text-muted);
+    margin-bottom: var(--space-5);
+}
+
+.auth-form .field + .field {
+    margin-top: var(--space-4);
+}
+
+.auth-form .btn {
+    margin-top: var(--space-5);
+    width: 100%;
+}
+
+.auth-foot {
+    margin-top: var(--space-5);
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--border-subtle);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--space-3);
+    font-size: 13px;
+}
+
+.auth-foot a {
+    color: var(--brand-cyan);
+}
+
+.auth-foot a:hover {
+    text-decoration: underline;
+}
+
+/* 验证码行 */
+.captcha-row {
+    display: grid;
+    grid-template-columns: 1fr 140px;
+    gap: var(--space-3);
+    align-items: end;
+}
+
+.captcha-img {
+    height: 48px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-default);
+    background: var(--bg-input);
+    cursor: pointer;
+    object-fit: cover;
+    width: 100%;
+    display: block;
+}
+
+.captcha-hint {
+    margin-top: 6px;
+    font-size: 12px;
+    color: var(--text-muted);
+}
+
+.auth-alert {
+    margin-top: var(--space-4);
+    padding: 10px 12px;
+    border-radius: var(--radius-sm);
+    font-size: 13px;
+    border: 1px solid rgba(239, 68, 68, 0.42);
+    background: rgba(239, 68, 68, 0.12);
+    color: #fca5a5;
+}
+
+.auth-alert[hidden] {
+    display: none;
+}
+</style>
+</head>
+<body>
+<div class="auth-page">
+  <div class="auth-card">
+
+    <div class="auth-brand">
+      <span class="brand-mark">H</span>
+      <span>
+        <span class="name">HOPERS</span>
+        <span class="env">控制台</span>
+      </span>
+    </div>
+
+    <h1 class="auth-title">登录控制台</h1>
+    <p class="auth-sub">请输入账号信息，登录后可管理图片、缓存与系统设置。</p>
+
+    <form class="auth-form" id="login-form" autocomplete="on">
+      <div class="field">
+        <label for="username">用户名</label>
+        <input class="input" type="text" id="username" name="username" autocomplete="username" placeholder="请输入用户名" required>
+      </div>
+
+      <div class="field">
+        <label for="password">密码</label>
+        <input class="input" type="password" id="password" name="password" autocomplete="current-password" placeholder="请输入密码" required>
+      </div>
+
+      <div class="field">
+        <label for="captcha">图形验证码</label>
+        <div class="captcha-row">
+          <input class="input" type="text" id="captcha" name="captcha" autocomplete="off" placeholder="请输入右侧验证码" maxlength="8" required>
+          <img class="captcha-img" id="captcha-img" alt="点击刷新验证码" title="点击刷新">
+        </div>
+        <div class="captcha-hint">看不清？点击图片换一张</div>
+      </div>
+
+      <div class="auth-alert" id="login-alert" hidden></div>
+
+      <button class="btn btn-primary" type="submit" id="btn-login">登录</button>
+    </form>
+
+    <div class="auth-foot">
+      <a href="/admin/forgot-password">忘记密码？</a>
+      <a href="/">返回首页</a>
+    </div>
+
+  </div>
+</div>
+
+<script src="/assets/admin.js?v={{ASSET_VERSION}}"></script>
+<script>
+(function () {
+    const form = document.getElementById("login-form");
+    const alertBox = document.getElementById("login-alert");
+    const btn = document.getElementById("btn-login");
+    const img = document.getElementById("captcha-img");
+
+    let captchaId = "";
+
+    /** 拉取验证码图片 */
+    async function loadCaptcha() {
+        try {
+            const data = await API.get("/api/auth/captcha");
+            captchaId = data.captcha_id;
+            img.src = "data:image/png;base64," + data.image;
+        } catch (e) {
+            showAlert("验证码加载失败，请刷新页面重试");
+        }
+    }
+
+    /** 显示错误提示 */
+    function showAlert(message) {
+        alertBox.textContent = message;
+        alertBox.hidden = false;
+    }
+
+    form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        alertBox.hidden = true;
+        btn.disabled = true;
+        btn.textContent = "登录中…";
+
+        try {
+            await API.post("/api/auth/login", {
+                username: document.getElementById("username").value.trim(),
+                password: document.getElementById("password").value,
+                captcha_id: captchaId,
+                captcha_answer: document.getElementById("captcha").value.trim(),
+            });
+            location.href = "/admin";
+        } catch (e) {
+            showAlert(e.message);
+            // 验证码一次性使用，失败后必须换一张
+            document.getElementById("captcha").value = "";
+            loadCaptcha();
+        } finally {
+            btn.disabled = false;
+            btn.textContent = "登录";
+        }
+    });
+
+    img.addEventListener("click", loadCaptcha);
+
+    loadCaptcha();
+})();
+</script>
+</body>
+</html>

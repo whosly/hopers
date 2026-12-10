@@ -23,6 +23,10 @@ const API = {
         }
 
         if (!res.ok || payload.success === false) {
+            // 会话失效：跳登录页，避免在失效状态下继续操作
+            if (res.status === 401) {
+                redirectToLogin();
+            }
             throw new Error(payload.message || `请求失败 (HTTP ${res.status})`);
         }
         return payload.data ?? payload;
@@ -182,6 +186,114 @@ async function copyText(text, label = "已复制到剪贴板") {
 }
 
 /* --------------------------------------------------------------------------
+   登录态处理
+   -------------------------------------------------------------------------- */
+
+/**
+ * 跳登录页
+ *
+ * 已在登录页时不再跳：避免跳转循环。
+ */
+function redirectToLogin() {
+    if (location.pathname === "/admin/login") return;
+    location.href = "/admin/login";
+}
+
+/* --------------------------------------------------------------------------
+   权限点与菜单显隐
+   -------------------------------------------------------------------------- */
+
+/** 当前账号持有的权限点 */
+let grantedPermissions = [];
+
+/** 当前账号持有的模块 */
+let grantedModules = [];
+
+/**
+ * 是否拥有某个权限点
+ *
+ * 前端显隐只是展示层，真正的拦截在服务端守卫：
+ * 这里隐藏了按钮，服务端也会拒绝越权的请求。
+ */
+function can(point) {
+    return grantedPermissions.includes(point);
+}
+
+/**
+ * 是否拥有某个模块的任意权限点
+ *
+ * 菜单按模块绑定：拥有该模块任意一个权限点即显示该菜单。
+ */
+function canModule(module) {
+    return grantedModules.includes(module);
+}
+
+/**
+ * 按权限点过滤导航项
+ *
+ * 导航项用 `data-perm` 标注权限点（格式 `模块:动作`），
+ * 没有标注的始终显示。
+ */
+function applyPermissionToNav() {
+    document.querySelectorAll(".nav-item[data-perm]").forEach((el) => {
+        const point = el.dataset.perm;
+        if (!can(point)) el.remove();
+    });
+}
+
+/**
+ * 按权限点过滤操作按钮
+ *
+ * 写操作按钮用 `data-perm` 标注权限点。
+ */
+function applyPermissionToButtons() {
+    document.querySelectorAll("[data-perm-action]").forEach((el) => {
+        const point = el.dataset.permAction;
+        if (!can(point)) el.remove();
+    });
+}
+
+/**
+ * 退出登录
+ *
+ * 先调后端注销会话，再跳登录页：
+ * 只跳页面不注销的话，服务端的会话仍然有效。
+ */
+async function initLogout() {
+    const el = document.getElementById("nav-logout");
+    if (!el) return;
+
+    el.addEventListener("click", async (event) => {
+        event.preventDefault();
+        try {
+            await API.post("/api/auth/logout");
+        } catch {
+            /* 会话可能已失效，忽略 */
+        }
+        location.href = "/admin/login";
+    });
+}
+
+/**
+ * 加载账号信息并按权限点调整界面
+ *
+ * 拉不到账号信息时不隐藏任何东西：
+ * 隐藏逻辑只是展示层，误隐藏会让用户以为功能不存在。
+ */
+async function initPermissions() {
+    try {
+        const data = await API.get("/api/auth/account");
+        grantedPermissions = data.permissions || [];
+        grantedModules = data.modules || [];
+    } catch {
+        return;
+    }
+
+    applyPermissionToNav();
+    applyPermissionToButtons();
+}
+
+/* --------------------------------------------------------------------------
    后台通用初始化
    -------------------------------------------------------------------------- */
 
@@ -323,4 +435,6 @@ document.addEventListener("DOMContentLoaded", () => {
     initNavCollapse();
     initSiteEntries();
     refreshNavCounts();
+    initPermissions();
+    initLogout();
 });

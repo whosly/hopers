@@ -75,24 +75,20 @@ impl DatabasePool {
         // 根据数据库类型进行特殊处理
         match config.database.database_type.as_str() {
             "sqlite" => {
-                let db_path = config
-                    .database
-                    .connection_string
-                    .strip_prefix("sqlite:")
-                    .unwrap_or(&config.database.connection_string);
+                if let Some(db_path) = sqlite_file_path(&config.database.connection_string) {
+                    // 确保数据目录存在
+                    if let Some(parent) = std::path::Path::new(db_path).parent() {
+                        tokio::fs::create_dir_all(parent)
+                            .await
+                            .map_err(|e| AppError::Internal(format!("创建数据目录失败: {}", e)))?;
+                    }
 
-                // 确保数据目录存在
-                if let Some(parent) = std::path::Path::new(db_path).parent() {
-                    tokio::fs::create_dir_all(parent)
-                        .await
-                        .map_err(|e| AppError::Internal(format!("创建数据目录失败: {}", e)))?;
-                }
-
-                // 如果数据库文件不存在，先创建一个空文件
-                if !std::path::Path::new(db_path).exists() {
-                    tokio::fs::File::create(db_path)
-                        .await
-                        .map_err(|e| AppError::Internal(format!("创建数据库文件失败: {}", e)))?;
+                    // 如果数据库文件不存在，先创建一个空文件
+                    if !std::path::Path::new(db_path).exists() {
+                        tokio::fs::File::create(db_path).await.map_err(|e| {
+                            AppError::Internal(format!("创建数据库文件失败: {}", e))
+                        })?;
+                    }
                 }
             }
             "postgres" | "postgresql" => {
@@ -169,5 +165,55 @@ impl PoolStats {
         } else {
             self.active_connections as f32 / self.max_connections as f32
         }
+    }
+}
+
+/// 解析 sqlite 连接串里的数据库文件路径
+///
+/// 规则与 sqlx 保持一致：先去掉 `sqlite://` 或 `sqlite:` 前缀，
+/// 再切掉 `?` 之后的参数部分（`mode=rwc` 之类）。
+/// 直接只剥 `sqlite:` 会把 `sqlite://data/app.db` 里的 `//data/app.db`
+/// 当成绝对路径，在根目录下建目录必然失败。
+///
+/// 内存库（`:memory:`）没有文件路径，返回 `None`。
+fn sqlite_file_path(connection_string: &str) -> Option<&str> {
+    let rest = connection_string
+        .strip_prefix("sqlite://")
+        .or_else(|| connection_string.strip_prefix("sqlite:"))
+        .unwrap_or(connection_string);
+
+    let database = rest.split('?').next().unwrap_or_default();
+
+    if database.is_empty() || database == ":memory:" {
+        return None;
+    }
+
+    Some(database)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn extracts_file_path_from_supported_forms() {
+        assert_eq!(
+            sqlite_file_path("sqlite:./.hopers/data/images.db"),
+            Some("./.hopers/data/images.db")
+        );
+        assert_eq!(
+            sqlite_file_path("sqlite://.hopers/data/images.db"),
+            Some(".hopers/data/images.db")
+        );
+        assert_eq!(
+            sqlite_file_path("sqlite://.hopers/data/images.db?mode=rwc"),
+            Some(".hopers/data/images.db")
+        );
+    }
+
+    #[test]
+    fn memory_database_has_no_file_path() {
+        assert_eq!(sqlite_file_path("sqlite::memory:"), None);
+        assert_eq!(sqlite_file_path("sqlite://?mode=memory"), None);
     }
 }

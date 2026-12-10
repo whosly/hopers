@@ -27,6 +27,29 @@ PAGES = {
     "admin/images.html": "admin/images.html",
     "admin/cache.html": "admin/cache.html",
     "admin/settings.html": "admin/settings.html",
+    "admin/monitor.html": "admin/monitor.html",
+    "admin/account.html": "admin/account.html",
+    "admin/login.html": "admin/login.html",
+    "admin/forgot-password.html": "admin/forgot-password.html",
+    "admin/reset-password.html": "admin/reset-password.html",
+}
+
+# 页面跳转目标：服务端的绝对路径 → 原型里的相对路径
+#
+# 键是服务端路径，值是原型页面在原型目录中的位置。
+# 不在表里的目标保持原样（原型页面与实现同构时无需转换）。
+PAGE_LINKS = {
+    "/": "index.html",
+    "/docs": "docs/index.html",
+    "/admin": "admin/index.html",
+    "/admin/images": "admin/images.html",
+    "/admin/cache": "admin/cache.html",
+    "/admin/settings": "admin/settings.html",
+    "/admin/monitor": "admin/monitor.html",
+    "/admin/account": "admin/account.html",
+    "/admin/login": "admin/login.html",
+    "/admin/forgot-password": "admin/forgot-password.html",
+    "/admin/reset-password": "admin/reset-password.html",
 }
 
 
@@ -64,14 +87,10 @@ def convert(rel_path: str) -> None:
     #   同目录 → 文件名（如 images.html）
     #   跨目录 → 相对前缀 + 路径（如 ../docs/index.html）
     def rel_link(target: str) -> str:
-        if target == "/":
-            target_path = "index.html"
-        elif target == "/docs":
-            target_path = "docs/index.html"
-        elif target == "/admin":
-            target_path = "admin/index.html"
-        else:
-            target_path = f"admin/{target.rsplit('/', 1)[-1]}.html"
+        target_path = PAGE_LINKS.get(target)
+        if target_path is None:
+            # 未登记的目标保持原样
+            return target
 
         current_dir = rel_path.rsplit("/", 1)[0] if "/" in rel_path else ""
         target_dir = target_path.rsplit("/", 1)[0] if "/" in target_path else ""
@@ -94,7 +113,7 @@ def convert(rel_path: str) -> None:
         """document.querySelectorAll('a[href="/admin"], a[href^="/admin/"], a[href$="admin/index.html"], a[href^="../admin/"]')""",
     )
 
-    for target in ("/", "/docs", "/admin", "/admin/images", "/admin/cache", "/admin/settings"):
+    for target in PAGE_LINKS:
         text = text.replace(f'href="{target}"', f'href="{rel_link(target)}"')
 
     # 全局搜索的回车跳转同样是页面跳转，原型里要指向对应原型页

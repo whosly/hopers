@@ -76,6 +76,11 @@ sqlx = { version = "0.8.6", features = ["runtime-tokio-rustls", "sqlite", "postg
 
 # 加密哈希
 sha2 = { version = "0.10", default-features = false }
+# 十六进制编码：令牌哈希与验证码哈希的存储形式
+# 此前是 sqlx 的间接依赖，提升为直接依赖不引入新的库
+hex = { version = "0.4", default-features = false, features = ["alloc"] }
+# 随机数：会话令牌、验证码、初始密码的生成源
+rand = { version = "0.9", default-features = false, features = ["std", "std_rng", "thread_rng", "os_rng"] }
 
 # 文件类型检测
 infer = { version = "0.19", default-features = false }
@@ -93,3 +98,10 @@ gif = { version = "0.14", default-features = false, features = ["std"] }
 # Base64编码
 base64 = { version = "0.22", default-features = false }
 aws-sdk-s3 = { version = "1.163.0", default-features = false, features = ["rt-tokio", "rustls", "behavior-version-latest"] }
+# 密码哈希：argon2id 内存硬函数
+# getrandom 特性用于自动生成随机盐，缺了它无法创建哈希
+argon2 = { version = "0.6.0", default-features = false, features = ["alloc", "password-hash", "getrandom"] }
+# SMTP 发信：找回密码的验证码下发通道
+lettre = { version = "0.11.26", default-features = false, features = ["smtp-transport", "tokio1-rustls-tls", "builder"] }
+# 运行时指标：内存、CPU、运行时长
+sysinfo = { version = "0.40.5", default-features = false, features = ["system"] }
