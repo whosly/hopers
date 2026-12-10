@@ -35,21 +35,29 @@ fn build_mailbox(address: &str, name: &str) -> Result<Mailbox, AppError> {
     Ok(Mailbox::new(display, parsed))
 }
 
-/// 邮件正文模板（纯文本版）
+/// 邮件正文模板
+///
+/// 与页面模板同构：文案放在 `web/mail/` 下，编译期内嵌进二进制。
+/// 改文案只动模板文件，不在 Rust 代码里翻字符串；模板缺失编译期就会报错。
+const RESET_MAIL_TEXT: &str = include_str!("../../web/mail/reset-password.txt");
+const RESET_MAIL_HTML: &str = include_str!("../../web/mail/reset-password.html");
+
+/// 模板占位符，与页面模板统一用双花括号
+const RESET_URL_PLACEHOLDER: &str = "{{RESET_URL}}";
+const EXPIRES_PLACEHOLDER: &str = "{{EXPIRES_MINUTES}}";
+
+/// 渲染邮件正文模板
+fn render_template(template: &str, reset_url: &str, expires_minutes: i64) -> String {
+    template
+        .replace(RESET_URL_PLACEHOLDER, reset_url)
+        .replace(EXPIRES_PLACEHOLDER, &expires_minutes.to_string())
+}
+
+/// 邮件正文（纯文本版）
 ///
 /// 密码重置链接单独成行，便于客户端自动识别为链接。
 fn build_body(reset_url: &str, expires_minutes: i64) -> String {
-    format!(
-        "你收到这封邮件是因为有人对 HOPERS 控制台账号发起了密码找回。\n\
-         \n\
-         请在 {expires} 分钟内打开下面的链接重置密码：\n\
-         \n\
-         {reset_url}\n\
-         \n\
-         如果不是你自己发起的操作，忽略这封邮件即可，密码不会被改动。\n",
-        expires = expires_minutes,
-        reset_url = reset_url
-    )
+    render_template(RESET_MAIL_TEXT, reset_url, expires_minutes)
 }
 
 /// HTML 里的特殊字符转义
@@ -71,22 +79,13 @@ fn escape_html(input: &str) -> String {
     out
 }
 
-/// 邮件正文模板（HTML 版）
+/// 邮件正文（HTML 版）
 ///
 /// 纯文本里即使写了完整 URL，也不是所有客户端都会自动识别成链接；
 /// HTML 版用 `<a>` 显式给出可点击入口，同时保留 URL 文本供复制。
+/// 地址先转义再替换进模板，避免配置里的特殊字符破坏标签。
 fn build_html_body(reset_url: &str, expires_minutes: i64) -> String {
-    let escaped = escape_html(reset_url);
-    format!(
-        "<p>你收到这封邮件是因为有人对 HOPERS 控制台账号发起了密码找回。</p>\
-         <p>请在 {expires} 分钟内打开下面的链接重置密码：</p>\
-         <p><a href=\"{url}\">重置密码</a></p>\
-         <p>如果链接无法点击，请复制下面地址到浏览器：</p>\
-         <p>{url}</p>\
-         <p>如果不是你自己发起的操作，忽略这封邮件即可，密码不会被改动。</p>",
-        expires = expires_minutes,
-        url = escaped
-    )
+    render_template(RESET_MAIL_HTML, &escape_html(reset_url), expires_minutes)
 }
 
 /// 构造重置邮件
@@ -242,5 +241,18 @@ mod tests {
         let body = build_html_body("https://example.com/reset?a=1&b=2", 30);
         assert!(body.contains("a=1&amp;b=2"));
         assert!(!body.contains("a=1&b=2"));
+    }
+
+    /// 模板占位符必须全部替换，不能把 `{{...}}` 发给用户
+    #[test]
+    fn render_template_replaces_all_placeholders() {
+        let text = build_body("https://example.com/reset?token=abc", 45);
+        let html = build_html_body("https://example.com/reset?token=abc", 45);
+
+        for body in [text, html] {
+            assert!(!body.contains("{{"), "模板占位符未替换: {}", body);
+            assert!(body.contains("45"));
+            assert!(body.contains("https://example.com/reset?token=abc"));
+        }
     }
 }
