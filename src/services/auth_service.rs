@@ -337,9 +337,9 @@ fn ensure_password_strength(password: &str, config: &AppConfig) -> Result<(), Ap
 
 /// 首次启动时创建初始管理员
 ///
-/// 账号已存在时不做任何事：这是幂等操作，容器重启不会重复创建。
+/// 账号已存在时按配置同步邮箱：邮箱是找回密码的依据，改了配置重启就该生效。
 /// 初始密码是强随机值，只在本次创建的启动日志里输出一次。
-/// 账号已存在但邮箱为空时，用配置里的管理员邮箱补上（只补空，不覆盖）。
+/// 配置里的邮箱为空时不覆盖已有地址，避免把能用来找回密码的邮箱清掉。
 pub async fn ensure_admin_account(
     db: &DatabaseConnection,
     config: &AppConfig,
@@ -351,17 +351,17 @@ pub async fn ensure_admin_account(
         .map_err(|e| AppError::with_detail(ErrorCode::Internal, format!("查询账号失败: {}", e)))?;
 
     if let Some(account) = existing {
-        // 邮箱只在创建时写入一次：运维常是先起服务、后补管理员邮箱，
-        // 账号已存在但邮箱为空时补上，否则找回密码永远查不到这个账号。
-        // 只补空邮箱，不覆盖运维手工改过的地址。
-        if account.email.trim().is_empty() && !config.auth.admin_email.trim().is_empty() {
+        // 只在配置有值且与库中不同时写库：相同值不写，避免每次重启都更新 updated_at。
+        // 配置是邮箱的唯一权威来源，手工改库的地址会在下次启动被配置覆盖。
+        let configured = config.auth.admin_email.trim();
+        if !configured.is_empty() && account.email.trim() != configured {
             let mut model = user::ActiveModel::from(account);
-            model.email = Set(config.auth.admin_email.clone());
+            model.email = Set(configured.to_string());
             model.updated_at = Set(Utc::now());
             model.update(db).await.map_err(|e| {
                 AppError::with_detail(ErrorCode::Internal, format!("更新管理员邮箱失败: {}", e))
             })?;
-            info!("已为管理员账号补写邮箱: {}", config.auth.admin_email);
+            info!("已将管理员邮箱同步为配置值: {}", configured);
         }
         return Ok(());
     }
@@ -513,9 +513,12 @@ mod tests {
         assert_eq!(account.email, "admin@example.com");
     }
 
-    /// 已有邮箱不被配置覆盖
+    /// 配置里的邮箱变了，重启后同步到已有账号
+    ///
+    /// 邮箱是找回密码的匹配依据，配置改了不同步就会一直按旧地址发信，
+    /// 用户用新地址找回时只会拿到「账号不存在」。
     #[tokio::test]
-    async fn keeps_existing_email() {
+    async fn syncs_email_when_config_changes() {
         let db = migrated_connection().await;
 
         ensure_admin_account(&db, &config_with_admin_email("first@example.com"))
@@ -524,7 +527,30 @@ mod tests {
 
         ensure_admin_account(&db, &config_with_admin_email("second@example.com"))
             .await
-            .expect("再次创建管理员失败");
+            .expect("同步邮箱失败");
+
+        let account = user::Entity::find()
+            .one(&db)
+            .await
+            .expect("查询账号失败")
+            .expect("账号不存在");
+        assert_eq!(account.email, "second@example.com");
+    }
+
+    /// 配置邮箱留空时不覆盖已有地址
+    ///
+    /// 没填配置不代表要把能用来找回密码的邮箱清掉。
+    #[tokio::test]
+    async fn keeps_email_when_config_is_empty() {
+        let db = migrated_connection().await;
+
+        ensure_admin_account(&db, &config_with_admin_email("first@example.com"))
+            .await
+            .expect("创建管理员失败");
+
+        ensure_admin_account(&db, &config_with_admin_email("  "))
+            .await
+            .expect("空配置不应报错");
 
         let account = user::Entity::find()
             .one(&db)
