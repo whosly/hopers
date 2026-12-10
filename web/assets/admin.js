@@ -4,6 +4,27 @@
    ========================================================================== */
 
 /* --------------------------------------------------------------------------
+   公开页面
+   -------------------------------------------------------------------------- */
+
+/**
+ * 不需要登录的后台页面
+ *
+ * 这些页面的表单由各自的内联脚本处理，不依赖会话态初始化。
+ * 会话失效时也不能从这些页面跳登录：找回页会请求需要登录的统计接口，
+ * 未登录拿到 401 后被弹回登录页，用户就进不了找回流程。
+ */
+const PUBLIC_ADMIN_PAGES = [
+    "/admin/login",
+    "/admin/forgot-password",
+    "/admin/reset-password",
+];
+
+function isPublicAdminPage() {
+    return PUBLIC_ADMIN_PAGES.includes(location.pathname);
+}
+
+/* --------------------------------------------------------------------------
    API 封装
    -------------------------------------------------------------------------- */
 
@@ -192,10 +213,11 @@ async function copyText(text, label = "已复制到剪贴板") {
 /**
  * 跳登录页
  *
- * 已在登录页时不再跳：避免跳转循环。
+ * 公开页面不跳：这些页面在未登录状态下也会拿到 401，
+ * 跳回登录页会让找回密码流程无法进行。
  */
 function redirectToLogin() {
-    if (location.pathname === "/admin/login") return;
+    if (isPublicAdminPage()) return;
     location.href = "/admin/login";
 }
 
@@ -498,6 +520,10 @@ async function refreshNavCounts() {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
+    // 公开页面的表单由内联脚本处理，跳过依赖会话的初始化：
+    // 否则未登录状态下会请求统计与账号接口，产生无意义的 401
+    if (isPublicAdminPage()) return;
+
     markActiveNav();
     initHealth();
     initSidebar();
