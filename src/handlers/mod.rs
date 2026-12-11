@@ -9,7 +9,7 @@ pub mod pages;
 
 pub use auth_handler::routes as auth_routes;
 pub use cache_handler::{auto_cleanup_cache, clear_all_cache, decay_heat_scores, get_cache_stats};
-pub use config_handler::update_site_config;
+pub use config_handler::{update_runtime_config, update_site_config};
 pub use folder_handler::{
     create_folder, delete_folder, get_folder_tree, list_folders, move_images, rename_folder,
 };

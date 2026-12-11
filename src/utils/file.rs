@@ -1,4 +1,3 @@
-use crate::config::AppConfig;
 use crate::utils::error::AppError;
 
 /// 支持的图片格式 - 现代主流格式支持
@@ -81,13 +80,10 @@ pub fn get_extension_from_mime(mime_type: &str) -> Result<String, AppError> {
     }
 }
 
-/// 验证文件大小
-pub fn validate_file_size(size: u64) -> Result<(), AppError> {
-    let config = AppConfig::get();
-    if size > config.storage.max_file_size.as_bytes() {
-        Err(AppError::FileTooLarge {
-            max_size: config.storage.max_file_size.as_bytes(),
-        })
+/// 按当前生效上限验证文件大小
+pub fn validate_file_size(size: u64, max_size: u64) -> Result<(), AppError> {
+    if size > max_size {
+        Err(AppError::FileTooLarge { max_size })
     } else {
         Ok(())
     }

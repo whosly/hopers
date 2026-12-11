@@ -77,6 +77,32 @@ pub enum ErrorCode {
     /// 内部错误
     #[error("服务器内部错误")]
     Internal,
+
+    // ===== 配置与站点（5000 段）=====
+    /// 配置项被环境变量覆盖，后台写入不会生效
+    #[error("该配置项由环境变量设置，不能在后台修改")]
+    ConfigOverriddenByEnv,
+
+    /// 没有可写的配置文件
+    #[error("配置文件不可写，不能在后台修改配置")]
+    ConfigNotWritable,
+
+    /// 配置值不合法
+    #[error("配置值不合法，请检查输入")]
+    InvalidConfigValue,
+
+    /// 配置写回文件失败
+    #[error("配置写回失败，请稍后再试")]
+    ConfigWriteFailed,
+
+    // ===== 缓存（4000 段）=====
+    /// 缓存条目数已达上限
+    #[error("缓存条目数已达上限，请稍后再试")]
+    CacheEntryLimitReached,
+
+    /// 缓存容量已达上限
+    #[error("缓存容量已达上限，请稍后再试")]
+    CacheSizeLimitReached,
 }
 
 impl ErrorCode {
@@ -95,6 +121,12 @@ impl ErrorCode {
             Self::AccountNotFound => 1012,
             Self::InvalidResetToken => 1013,
             Self::Internal => 1099,
+            Self::ConfigOverriddenByEnv => 5001,
+            Self::ConfigNotWritable => 5002,
+            Self::InvalidConfigValue => 5003,
+            Self::ConfigWriteFailed => 5004,
+            Self::CacheEntryLimitReached => 4001,
+            Self::CacheSizeLimitReached => 4002,
         }
     }
 
@@ -108,7 +140,9 @@ impl ErrorCode {
             Self::Forbidden => StatusCode::FORBIDDEN,
             Self::TooManyRequests => StatusCode::TOO_MANY_REQUESTS,
             Self::AccountLocked => StatusCode::LOCKED,
-            Self::Internal | Self::MailDeliveryFailed => StatusCode::INTERNAL_SERVER_ERROR,
+            Self::Internal | Self::MailDeliveryFailed | Self::ConfigWriteFailed => {
+                StatusCode::INTERNAL_SERVER_ERROR
+            }
             _ => StatusCode::BAD_REQUEST,
         }
     }
@@ -135,6 +169,9 @@ pub enum AppError {
 
     #[error("文件过大，最大允许 {max_size} 字节")]
     FileTooLarge { max_size: u64 },
+
+    #[error("请求体超过大小限制")]
+    PayloadTooLarge,
 
     #[error("文件不存在")]
     FileNotFound,
@@ -231,6 +268,14 @@ impl IntoResponse for AppError {
                     success: false,
                     message: "不支持的文件类型，请上传图片文件".to_string(),
                     code: Some(400),
+                },
+            ),
+            Self::PayloadTooLarge => (
+                StatusCode::PAYLOAD_TOO_LARGE,
+                ErrorResponse {
+                    success: false,
+                    message: "请求体超过大小限制".to_string(),
+                    code: Some(2002),
                 },
             ),
             Self::FileTooLarge { max_size } => (

@@ -1,11 +1,12 @@
 use axum::{
     Router,
-    extract::DefaultBodyLimit,
-    http::Method,
-    middleware,
+    extract::{DefaultBodyLimit, Request, State},
+    http::{Method, StatusCode, header},
+    middleware::{self, Next},
+    response::{IntoResponse, Response},
     routing::{delete, get, patch, post},
 };
-use tower_http::cors::{Any, CorsLayer};
+use tower_http::cors::{AllowOrigin, Any, CorsLayer};
 
 use crate::app_state::AppState;
 use crate::auth::guard;
@@ -16,14 +17,14 @@ use crate::handlers::{
     cache_management_redirect, clear_all_cache, create_folder, decay_heat_scores, delete_folder,
     delete_image, docs_page, get_cache_stats, get_folder_tree, get_image, get_image_info,
     get_stats, get_system_stats, health_check_detailed, home_page, list_folders, move_images,
-    query_images_get, query_images_post, rename_folder, serve_asset, update_site_config,
-    upload_image,
+    query_images_get, query_images_post, rename_folder, serve_asset, update_runtime_config,
+    update_site_config, upload_image,
 };
 use crate::middleware::{count_requests, log_requests, request_timeout};
 
 /// 创建应用路由
-pub fn create_routes(app_state: AppState, config: &AppConfig) -> Router {
-    let mut app = Router::new()
+pub fn create_routes(app_state: AppState, _config: &AppConfig) -> Router {
+    let app = Router::new()
         // 产品白皮书首页
         .route("/", get(home_page))
         // API 文档
@@ -53,6 +54,8 @@ pub fn create_routes(app_state: AppState, config: &AppConfig) -> Router {
         .route("/api/system/stats", get(get_system_stats))
         // 站点入口开关
         .route("/api/config/site", patch(update_site_config))
+        // 可热更新的运行时配置
+        .route("/api/config/runtime", patch(update_runtime_config))
         // 图片上传
         .route("/upload", post(upload_image))
         // 获取图片 - 直接返回图片数据
@@ -92,9 +95,10 @@ pub fn create_routes(app_state: AppState, config: &AppConfig) -> Router {
             app_state.clone(),
             guard::require_admin,
         ))
-        // 添加文件大小限制中间件
-        .layer(DefaultBodyLimit::max(
-            config.storage.max_file_size.as_bytes() as usize,
+        // 逐请求注入当前生效的文件大小上限；上限热更新后无需重建 Router
+        .layer(middleware::from_fn_with_state(
+            app_state.clone(),
+            dynamic_body_limit,
         ))
         // 添加请求超时中间件
         .layer(middleware::from_fn_with_state(
@@ -106,21 +110,49 @@ pub fn create_routes(app_state: AppState, config: &AppConfig) -> Router {
         // 请求计数中间件：监控页的请求统计依赖它
         .layer(middleware::from_fn(count_requests));
 
-    // 添加CORS中间件（如果启用）
-    if config.server.enable_cors {
-        let cors = CorsLayer::new()
-            .allow_methods([
-                Method::GET,
-                Method::POST,
-                Method::DELETE,
-                Method::PATCH,
-                Method::PUT,
-            ])
-            .allow_headers(Any)
-            .allow_origin(Any);
+    // CORS 层始终注册，是否放行由谓词逐请求读取运行时白名单决定。
+    // 这样后台改动白名单后无需重建 Router，也不会退回“允许任意来源”。
+    let cors_state = app_state.runtime().clone();
+    let cors = CorsLayer::new()
+        .allow_methods([
+            Method::GET,
+            Method::POST,
+            Method::DELETE,
+            Method::PATCH,
+            Method::PUT,
+        ])
+        .allow_headers(Any)
+        .allow_origin(AllowOrigin::predicate(move |origin, _parts| {
+            cors_state.allows_origin(origin)
+        }));
+    app.layer(cors)
+}
 
-        app = app.layer(cors);
+/// 按当前运行时配置注入请求体上限
+///
+/// `DefaultBodyLimit` 只写入请求 extension，由 `Multipart` 等提取器读取；
+/// 在这里按请求设置即可热更新。Content-Length 明确超限时立即返回 413，
+/// 未声明长度时由提取器按流计数兜底。
+async fn dynamic_body_limit(
+    State(state): State<AppState>,
+    mut request: Request,
+    next: Next,
+) -> Response {
+    let runtime = state.runtime();
+    let limit = runtime
+        .max_file_size()
+        .min(runtime.max_file_size_hard_cap()) as usize;
+
+    if let Some(length) = request
+        .headers()
+        .get(header::CONTENT_LENGTH)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.parse::<usize>().ok())
+        && length > limit
+    {
+        return (StatusCode::PAYLOAD_TOO_LARGE, "文件超过大小限制").into_response();
     }
 
-    app
+    DefaultBodyLimit::max(limit).apply(&mut request);
+    next.run(request).await
 }

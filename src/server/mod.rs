@@ -15,6 +15,7 @@ pub fn start_cache_cleanup_task(app_state: AppState, config: &AppConfig) -> Opti
     }
 
     let app_state_for_cleanup = app_state.clone();
+    let runtime = app_state.runtime().clone();
     let cleanup_interval = config.cache.auto_cleanup_interval.as_seconds();
 
     Some(tokio::spawn(async move {
@@ -23,7 +24,7 @@ pub fn start_cache_cleanup_task(app_state: AppState, config: &AppConfig) -> Opti
             tokio::select! {
                 _ = interval.tick() => {
                     let db_connection = app_state_for_cleanup.db_pool().get_connection();
-                    match services::cache_service::CacheService::new(db_connection) {
+                    match services::cache_service::CacheService::new(db_connection, runtime.clone()) {
                         Ok(cache_service) => {
                             if let Err(e) = cache_service.ensure_cache_dir().await {
                                 error!("创建缓存目录失败: {}", e);

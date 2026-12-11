@@ -27,7 +27,12 @@ const SYSTEM_STATS = {
         utilization_rate: 0.15,
     },
     config: {
-        server: { host: "0.0.0.0", port: 3000, enable_cors: true },
+        server: {
+            host: "0.0.0.0",
+            port: 3000,
+            enable_cors: true,
+            cors_allowed_origins: "https://example.com",
+        },
         storage: {
             backend: "local",
             local: { upload_dir: "uploads" },
@@ -39,6 +44,7 @@ const SYSTEM_STATS = {
                 force_path_style: false,
             },
             max_file_size: 10485760,
+            max_file_size_hard_cap: 104857600,
         },
         cache: {
             enable_transform_cache: true,
@@ -47,6 +53,7 @@ const SYSTEM_STATS = {
         },
         // 运行时配置能否写回文件：以环境变量方式启动时为 false
         writable: true,
+        overridden: [],
         site: { enable_docs: true, enable_admin: true },
     },
     timestamp: 1735660800,
@@ -280,7 +287,15 @@ const MONITOR_DATA = {
  * 路径只做前缀匹配，忽略查询串与具体 ID，
  * 原型阶段不校验参数合法性。
  */
-function mockResponse(url) {
+/** 原型中的体积字符串解析，仅用于让保存后的样本数据可回显 */
+function parseByteSize(value, fallback) {
+    const match = String(value || "").trim().match(/^([\d.]+)\s*([KMGTP]?)(?:I?B)?$/i);
+    if (!match) return fallback;
+    const power = { "": 0, K: 1, M: 2, G: 3, T: 4, P: 5 }[match[2].toUpperCase()];
+    return Math.round(Number(match[1]) * 1024 ** power);
+}
+
+function mockResponse(url, options) {
     const path = String(url).split("?")[0];
 
     if (path.startsWith("/api/system/stats")) return SYSTEM_STATS;
@@ -320,6 +335,39 @@ function mockResponse(url) {
     if (path.startsWith("/api/config/site")) {
         return { enable_docs: true, enable_admin: true };
     }
+    if (path.startsWith("/api/config/runtime") && options?.method === "PATCH") {
+        const body = JSON.parse(options.body || "{}");
+        const cfg = SYSTEM_STATS.config;
+        const origins = String(body.cors_allowed_origins || "")
+            .split(/[,\n]/)
+            .map((item) => item.trim())
+            .filter(Boolean);
+
+        cfg.server.cors_allowed_origins = origins.join("\n");
+        cfg.server.enable_cors = origins.length > 0;
+        if (body.max_file_size) {
+            cfg.storage.max_file_size = parseByteSize(
+                body.max_file_size,
+                cfg.storage.max_file_size,
+            );
+        }
+        if (body.max_cache_entries) {
+            cfg.cache.max_cache_entries = Number(body.max_cache_entries);
+        }
+        if (body.max_cache_size) {
+            cfg.cache.max_cache_size = parseByteSize(body.max_cache_size, cfg.cache.max_cache_size);
+        }
+
+        return {
+            enable_cors: cfg.server.enable_cors,
+            allowed_origins: origins,
+            max_file_size: cfg.storage.max_file_size,
+            max_file_size_hard_cap: cfg.storage.max_file_size_hard_cap,
+            max_cache_entries: cfg.cache.max_cache_entries,
+            max_cache_size: cfg.cache.max_cache_size,
+            warnings: [],
+        };
+    }
     if (path.startsWith("/upload")) {
         return {
             hash: "f60718293a4b5c6d7e8f9001122334455",
@@ -342,8 +390,8 @@ function mockResponse(url) {
  * 原型不发起真实网络请求，统一返回样本数据；
  * 未覆盖的路径返回空对象，避免页面因 undefined 取属性而报错。
  */
-window.fetch = function (url) {
-    const data = mockResponse(url);
+window.fetch = function (url, options) {
+    const data = mockResponse(url, options);
     const body = data === null ? {} : data;
 
     return Promise.resolve({

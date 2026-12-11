@@ -76,6 +76,7 @@ pub const PROTECTED_ROUTES: &[(&str, &str)] = &[
     // 运维接口
     ("/api/system/stats", SETTINGS_MANAGE),
     ("/api/config/site", SETTINGS_MANAGE),
+    ("/api/config/runtime", SETTINGS_MANAGE),
     ("/api/cache/stats", CACHE_MANAGE),
     ("/api/cache/cleanup/auto", CACHE_MANAGE),
     ("/api/cache/decay", CACHE_MANAGE),
