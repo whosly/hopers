@@ -23,10 +23,20 @@ WORKDIR /app
 # 改版本时不必再手工同步 Dockerfile 的镜像标签。
 # web/ 是编译期输入：页面资源通过 include_str! 内嵌进二进制，
 # 缺少它编译会直接失败。运行镜像不含这些文件。
+# scripts/ 只带构建期要用的两个脚本：读版本号、同步锁文件里的根包版本。
 COPY rust-toolchain.toml ./
 COPY Cargo.toml Cargo.lock ./
 COPY src/ ./src/
 COPY web/ ./web/
+COPY scripts/version.sh scripts/sync-lock-version.sh ./scripts/
+
+# 同步锁文件里根包自身的版本号。
+# Cargo.lock 除了依赖树还记着根包自己的版本，改了 Cargo.toml 的版本号
+# 而没同步它，cargo 会判定锁文件需要更新，--locked 随即拒绝构建。
+# 同步只动根包那一行版本号，依赖版本一个不改，--locked 的保护因此完整保留；
+# 这样版本号只需在 Cargo.toml 里改一处，不用手工维护 Cargo.lock。
+RUN chmod +x scripts/version.sh scripts/sync-lock-version.sh \
+    && scripts/sync-lock-version.sh
 
 # 构建应用程序（Release模式）
 # --locked 保证依赖版本与 Cargo.lock 一致，避免每次构建拉取到不同版本

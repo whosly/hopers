@@ -68,6 +68,9 @@ on:
       # 版本标签存不存在由它判断:改这里会改变版本标签产不产出,
       # 漏列会让脚本改动不触发构建,服务器仍拉到按旧逻辑打的镜像
       - "scripts/tag-exists.sh"
+      # 锁文件里根包版本的同步方式由它决定:改这里会改变 --locked 构建能否通过,
+      # 漏列会让脚本改动不触发构建,镜像构建会因锁文件版本不一致而失败
+      - "scripts/sync-lock-version.sh"
       # 工具链版本锁在这里:改它会同时影响镜像构建与 CI 编译,
       # 不触发重建会让服务器拉到用旧编译器编出来的镜像
       - "rust-toolchain.toml"
@@ -198,6 +201,14 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: . -> target
+
+      # 同步锁文件里根包自身的版本号。
+      # Cargo.lock 除了依赖树还记着根包自己的版本,改了 Cargo.toml 的版本号
+      # 而没同步它,cargo 会判定锁文件需要更新,--locked 随即拒绝构建。
+      # 同步只动根包那一行,依赖版本一个不改,--locked 的保护完整保留;
+      # 版本号因此只需在 Cargo.toml 里改一处。
+      - name: 同步锁文件版本号
+        run: scripts/sync-lock-version.sh
 
       - name: 格式检查
         run: cargo fmt --check
