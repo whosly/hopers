@@ -6,7 +6,7 @@ use serde_json::json;
 use tracing::info;
 
 use crate::app_state::AppState;
-use crate::config::config_file_path;
+use crate::config::{config_file_path, overridden_keys};
 use crate::utils::AppError;
 
 /// 获取当前 Unix 时间戳（秒）
@@ -63,6 +63,20 @@ pub async fn get_system_stats(
     let health_status = app_state.health_check().await?;
     let app_stats = app_state.get_app_stats().await?;
     let config = app_state.config();
+    let runtime = app_state.runtime();
+    let (cors_enabled, allowed_origins) = runtime.cors_snapshot();
+    let editable_keys = [
+        "server.enable_cors",
+        "server.cors_allowed_origins",
+        "storage.max_file_size",
+        "cache.max_cache_entries",
+        "cache.max_cache_size",
+    ];
+    let overridden: Vec<&str> = overridden_keys()
+        .iter()
+        .map(String::as_str)
+        .filter(|key| editable_keys.contains(key))
+        .collect();
 
     let response = json!({
         "success": true,
@@ -88,9 +102,10 @@ pub async fn get_system_stats(
             },
             "config": {
                 "server": {
-                    "host": config.server.host,
-                    "port": config.server.port,
-                    "enable_cors": config.server.enable_cors,
+                    "host": app_state.config().server.host,
+                    "port": app_state.config().server.port,
+                    "enable_cors": cors_enabled,
+                    "allowed_origins": allowed_origins,
                 },
                 "storage": {
                     "backend": config.storage.backend,
@@ -105,16 +120,19 @@ pub async fn get_system_stats(
                         "prefix": config.storage.s3.prefix,
                         "force_path_style": config.storage.s3.force_path_style,
                     },
-                    "max_file_size": config.storage.max_file_size.as_bytes(),
+                    "max_file_size": runtime.max_file_size(),
+                    "max_file_size_hard_cap": runtime.max_file_size_hard_cap(),
                 },
                 "cache": {
-                    "enable_transform_cache": config.cache.enable_transform_cache,
-                    "max_cache_entries": config.cache.max_cache_entries,
-                    "max_cache_size": config.cache.max_cache_size.as_bytes(),
+                    "enable_transform_cache": app_state.config().cache.enable_transform_cache,
+                    "max_cache_entries": runtime.max_cache_entries(),
+                    "max_cache_size": runtime.max_cache_size(),
                 },
                 // 运行时配置能否写回文件：没有配置文件可写时（如配置文件生成失败），
                 // 设置页据此禁用入口开关，避免用户提交后才报错
                 "writable": config_file_path().is_some(),
+                // 被环境变量固定的键：页面禁用，接口拒绝写入
+                "overridden": overridden,
                 // 站点入口开关取运行时状态：设置页改过后配置快照已是旧值
                 "site": {
                     "enable_docs": app_state.site().docs_enabled(),

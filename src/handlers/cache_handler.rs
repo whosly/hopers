@@ -30,7 +30,7 @@ impl<T> ApiResponse<T> {
 /// 获取缓存统计信息
 pub async fn get_cache_stats(State(state): State<AppState>) -> Result<impl IntoResponse, AppError> {
     let db_connection = state.db_pool().get_connection();
-    let cache_service = CacheService::new(db_connection)?;
+    let cache_service = CacheService::new(db_connection, state.runtime().clone())?;
 
     let stats = cache_service.get_stats().await?;
 
@@ -42,7 +42,7 @@ pub async fn decay_heat_scores(
     State(state): State<AppState>,
 ) -> Result<impl IntoResponse, AppError> {
     let db_connection = state.db_pool().get_connection();
-    let cache_service = CacheService::new(db_connection)?;
+    let cache_service = CacheService::new(db_connection, state.runtime().clone())?;
 
     let updated_count = cache_service.decay_heat_scores().await?;
 
@@ -58,7 +58,7 @@ pub async fn auto_cleanup_cache(
     State(app_state): State<AppState>,
 ) -> Result<Json<ApiResponse<CacheCleanupResult>>, AppError> {
     let connection = app_state.db_pool().get_connection();
-    let cache_service = CacheService::new(connection)?;
+    let cache_service = CacheService::new(connection, app_state.runtime().clone())?;
 
     let result = cache_service.auto_cleanup().await?;
 
@@ -70,7 +70,7 @@ pub async fn clear_all_cache(
     State(app_state): State<AppState>,
 ) -> Result<Json<ApiResponse<CacheCleanupResult>>, AppError> {
     let connection = app_state.db_pool().get_connection();
-    let cache_service = CacheService::new(connection)?;
+    let cache_service = CacheService::new(connection, app_state.runtime().clone())?;
 
     let result = cache_service.clear_all().await?;
 

@@ -45,6 +45,7 @@ impl ImageService {
         storage: &SharedStorage,
         data: &[u8],
         original_name: Option<String>,
+        max_file_size: u64,
     ) -> Result<ImageInfo, AppError> {
         // 验证文件是否为空
         if data.is_empty() {
@@ -52,7 +53,7 @@ impl ImageService {
         }
 
         // 验证文件大小
-        validate_file_size(data.len() as u64)?;
+        validate_file_size(data.len() as u64, max_file_size)?;
 
         // 基于文件内容检测真实的MIME类型（安全）
         let mime_type = detect_file_type(data)?;

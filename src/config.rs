@@ -1,8 +1,9 @@
 use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 
-use crate::utils::{AppError, ByteSize, Duration};
+use crate::utils::{AppError, ByteSize, Duration, ErrorCode};
 
 /// 全局配置实例
 static CONFIG: OnceLock<AppConfig> = OnceLock::new();
@@ -58,7 +59,13 @@ pub struct ServerConfig {
     /// 监听端口
     pub port: u16,
     /// 是否启用CORS
+    ///
+    /// 该值由 `cors_allowed_origins` 推导：白名单非空即启用。
+    /// 保留字段是为了兼容既有配置文件与环境变量键名。
     pub enable_cors: bool,
+    /// 允许跨域访问的来源，逗号分隔的绝对地址；留空表示禁用 CORS
+    #[serde(default)]
+    pub cors_allowed_origins: String,
     /// 请求处理超时时间
     pub request_timeout: Duration,
 }
@@ -377,7 +384,8 @@ impl Default for AppConfig {
             server: ServerConfig {
                 host: "0.0.0.0".to_string(),
                 port: 3000,
-                enable_cors: true,
+                enable_cors: false,
+                cors_allowed_origins: String::new(),
                 request_timeout: Duration::seconds(60),
             },
             storage: StorageConfig {
@@ -460,7 +468,18 @@ impl AppConfig {
 
         settings
             .try_deserialize()
+            .map(Self::normalized)
             .map_err(|e| AppError::Internal(format!("配置解析失败: {}", e)))
+    }
+
+    /// 按字段语义修正派生值
+    ///
+    /// CORS 的启用状态由来源白名单推导，避免配置文件里 `enable_cors = true`
+    /// 但白名单为空时退回“允许任意来源”的不安全行为。
+    fn normalized(mut self) -> Self {
+        let has_origins = !self.server.cors_allowed_origins.trim().is_empty();
+        self.server.enable_cors = has_origins;
+        self
     }
 
     /// 创建默认配置文件
@@ -488,8 +507,11 @@ impl AppConfig {
 host = "0.0.0.0"
 # 服务器监听端口
 port = 3000
-# 是否启用CORS跨域
-enable_cors = true
+# 是否启用CORS跨域。该值由 cors_allowed_origins 推导，后台保存时自动维护
+enable_cors = false
+# 允许跨域访问的来源，逗号分隔的绝对地址；留空表示禁用CORS。
+# 不允许通配符：凭据走 HttpOnly Cookie，通配符来源会放大令牌泄露面。
+cors_allowed_origins = ""
 # 请求处理超时时间
 request_timeout = "1m"
 
@@ -696,6 +718,7 @@ trusted_proxies = "127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
                     }
                 }
             })
+            .map(Self::normalized)
             .map_err(|e| AppError::Internal(format!("配置解析失败: {}", e)))
     }
 
@@ -945,100 +968,356 @@ pub fn config_file_path() -> Option<&'static Path> {
     CONFIG_PATH.get().map(PathBuf::as_path)
 }
 
+/// 配置写锁
+///
+/// 站点开关与运行时配置共用同一把锁，避免两个 PATCH 并发时
+/// 一个读到的旧内容覆盖另一个刚写入的值。
+static CONFIG_WRITE_LOCK: Mutex<()> = Mutex::new(());
+
+/// 被进程环境变量或 `.env` 覆盖的配置键
+static OVERRIDDEN_KEYS: OnceLock<HashSet<String>> = OnceLock::new();
+
+/// 可由后台修改并立即生效的配置值
+#[derive(Debug, Clone)]
+pub struct RuntimeConfigValues {
+    /// CORS 允许来源，逗号分隔；留空表示禁用
+    pub cors_allowed_origins: String,
+    /// 单文件上传上限，形如 `10MB`
+    pub max_file_size: String,
+    /// 转换缓存最大条目数
+    pub max_cache_entries: u64,
+    /// 转换缓存最大容量，形如 `100MB`
+    pub max_cache_size: String,
+}
+
+/// 单个配置段的待写键值
+struct SectionUpdate<'a> {
+    section: &'a str,
+    values: Vec<(&'a str, String)>,
+}
+
+/// 返回由外部环境变量固定的配置键
+///
+/// 这些键写回 `config.toml` 也不会改变运行值，接口与页面都按覆盖态处理。
+pub fn overridden_keys() -> &'static HashSet<String> {
+    OVERRIDDEN_KEYS.get_or_init(|| {
+        let mut keys = HashSet::new();
+
+        for (name, value) in std::env::vars() {
+            if value.trim().is_empty() {
+                continue;
+            }
+            if let Some(key) = map_env_key(&name) {
+                keys.insert(key);
+            }
+        }
+
+        if let Ok(entries) = dotenvy::from_path_iter(DOTENV_FILE) {
+            for entry in entries.flatten() {
+                if entry.1.trim().is_empty() {
+                    continue;
+                }
+                if let Some(key) = map_env_key(&entry.0) {
+                    keys.insert(key);
+                }
+            }
+        }
+
+        keys
+    })
+}
+
+/// 把 `HOPERS_SERVER__HOST` 映射成 `server.host`
+fn map_env_key(name: &str) -> Option<String> {
+    let rest = name.strip_prefix("HOPERS_")?;
+    if !rest.contains("__") {
+        return None;
+    }
+    Some(rest.replace("__", ".").to_lowercase())
+}
+
 /// 把站点开关回写到配置文件
 ///
 /// 只改写 `[site]` 段内的两个布尔项，文件其余内容（含注释）原样保留。
 pub fn write_site_flags(enable_docs: bool, enable_admin: bool) -> Result<(), AppError> {
     let path = config_file_path().ok_or_else(|| {
-        AppError::Internal("当前没有可写的配置文件，无法保存站点入口开关".to_string())
+        AppError::with_detail(
+            ErrorCode::ConfigNotWritable,
+            "当前没有可写的配置文件，无法保存站点入口开关",
+        )
     })?;
 
+    let _guard = CONFIG_WRITE_LOCK
+        .lock()
+        .map_err(|_| AppError::with_detail(ErrorCode::ConfigWriteFailed, "配置写锁被污染"))?;
     let content = std::fs::read_to_string(path)?;
-    let updated = update_site_section(&content, enable_docs, enable_admin);
-    std::fs::write(path, updated)?;
+    let updates = [SectionUpdate {
+        section: "site",
+        values: vec![
+            ("enable_docs", enable_docs.to_string()),
+            ("enable_admin", enable_admin.to_string()),
+        ],
+    }];
+    let updated = update_config_sections(&content, &updates);
+    write_config_atomic(path, &updated)
+}
 
+/// 回写可由后台修改的运行时配置
+///
+/// `enable_cors` 由白名单推导，不单独接受输入，避免页面与运行值出现两种真相。
+pub fn write_runtime_config(values: &RuntimeConfigValues) -> Result<(), AppError> {
+    let path = config_file_path()
+        .ok_or_else(|| AppError::with_detail(ErrorCode::ConfigNotWritable, "运行时没有配置文件"))?;
+
+    let _guard = CONFIG_WRITE_LOCK
+        .lock()
+        .map_err(|_| AppError::with_detail(ErrorCode::ConfigWriteFailed, "配置写锁被污染"))?;
+    let content = std::fs::read_to_string(path)?;
+    let enable_cors = !values.cors_allowed_origins.trim().is_empty();
+    let updates = [
+        SectionUpdate {
+            section: "server",
+            values: vec![
+                ("enable_cors", enable_cors.to_string()),
+                (
+                    "cors_allowed_origins",
+                    format_toml_string(&values.cors_allowed_origins),
+                ),
+            ],
+        },
+        SectionUpdate {
+            section: "storage",
+            values: vec![("max_file_size", format_toml_string(&values.max_file_size))],
+        },
+        SectionUpdate {
+            section: "cache",
+            values: vec![
+                ("max_cache_entries", values.max_cache_entries.to_string()),
+                ("max_cache_size", format_toml_string(&values.max_cache_size)),
+            ],
+        },
+    ];
+    let updated = update_config_sections(&content, &updates);
+    write_config_atomic(path, &updated)
+}
+
+/// 原子替换配置文件
+///
+/// 先写临时文件再 rename，避免进程中断留下半截配置；写锁保证并发写互不覆盖。
+fn write_config_atomic(path: &Path, content: &str) -> Result<(), AppError> {
+    let temp = path.with_extension("toml.tmp");
+    if let Err(err) = std::fs::write(&temp, content) {
+        let _ = std::fs::remove_file(&temp);
+        return Err(AppError::with_detail(
+            ErrorCode::ConfigWriteFailed,
+            format!("写入临时配置失败: {err}"),
+        ));
+    }
+    if let Err(err) = std::fs::rename(&temp, path) {
+        let _ = std::fs::remove_file(&temp);
+        return Err(AppError::with_detail(
+            ErrorCode::ConfigWriteFailed,
+            format!("替换配置文件失败: {err}"),
+        ));
+    }
     Ok(())
 }
 
-/// 更新配置文件 `[site]` 段中的开关值
+/// 按段更新配置文本
 ///
-/// 只处理 `[site]` 段：段内已存在的键就地改写，缺失的键补在段尾，
-/// 整个段缺失时追加到文件末尾。注释与其他配置项保持原样。
-fn update_site_section(content: &str, enable_docs: bool, enable_admin: bool) -> String {
-    let wanted = [("enable_docs", enable_docs), ("enable_admin", enable_admin)];
-    let lines: Vec<String> = content.split_inclusive('\n').map(str::to_string).collect();
-
-    let site_start = lines.iter().position(|line| line.trim() == "[site]");
-
-    // 取出 [site] 段内的行，段尾为下一个以 '[' 开头的行
-    let (section, tail_start) = match site_start {
-        Some(start) => {
-            let end = lines
-                .iter()
-                .enumerate()
-                .skip(start + 1)
-                .find(|(_, line)| line.trim_start().starts_with('['))
-                .map(|(index, _)| index)
-                .unwrap_or(lines.len());
-            (lines[start + 1..end].to_vec(), end)
-        }
-        None => (Vec::new(), lines.len()),
-    };
-    let mut section = section;
-
-    for (key, value) in wanted {
-        let mut found = false;
-        for line in section.iter_mut() {
-            if let Some((existing, indent)) = parse_config_key(line)
-                && existing == key
-            {
-                *line = format!("{indent}{key} = {value}\n");
-                found = true;
-                break;
-            }
-        }
-        if !found {
-            section.push(format!("{key} = {value}\n"));
-        }
+/// 已存在的键就地替换并保留行尾注释，缺失的键补在段尾，缺失的段追加到文件末尾。
+fn update_config_sections(content: &str, updates: &[SectionUpdate<'_>]) -> String {
+    let mut pending: HashMap<String, Vec<(&str, String)>> = HashMap::new();
+    for update in updates {
+        pending.insert(update.section.to_string(), update.values.clone());
     }
 
-    let mut result: Vec<String> = Vec::with_capacity(lines.len() + section.len() + 2);
-    match site_start {
-        Some(start) => {
-            result.extend_from_slice(&lines[..start + 1]);
-            result.extend(section);
-            result.extend_from_slice(&lines[tail_start..]);
-        }
-        None => {
-            result.extend_from_slice(&lines);
-            // 追加位置在文件末尾，先保证前一行有换行符
-            if let Some(last) = result.last_mut()
-                && !last.ends_with('\n')
-            {
-                last.push('\n');
+    let mut result: Vec<String> = Vec::new();
+    let mut current_section: Option<String> = None;
+    let mut seen_sections = HashSet::new();
+    let mut seen_keys: HashMap<String, HashSet<String>> = HashMap::new();
+
+    for line in content.split_inclusive('\n') {
+        let trimmed = line.trim();
+        let is_section = trimmed.starts_with('[') && trimmed.ends_with(']') && trimmed.len() > 2;
+        let mut owned = line.to_string();
+
+        if is_section {
+            if let Some(section) = current_section.take() {
+                append_missing_keys(&mut result, &section, &mut pending, &seen_keys);
             }
-            result.push("\n[site]\n".to_string());
-            result.extend(section);
+            let name = trimmed[1..trimmed.len() - 1].trim().to_string();
+            current_section = Some(name.clone());
+            seen_sections.insert(name);
+        } else if let Some(section) = &current_section
+            && let Some((key, eq)) = config_key_position(line)
+        {
+            seen_keys
+                .entry(section.clone())
+                .or_default()
+                .insert(key.clone());
+
+            if let Some(values) = pending.get_mut(section.as_str())
+                && let Some((_, value)) = values.iter().find(|(name, _)| *name == key)
+            {
+                let rest = &line[eq + 1..];
+                let (_, comment) = split_toml_comment(rest);
+                let newline = if !comment.is_empty() || !rest.ends_with('\n') {
+                    ""
+                } else {
+                    "\n"
+                };
+                let indent = &line[..line.len() - line.trim_start().len()];
+                owned = format!("{indent}{key} = {value}{comment}{newline}");
+            }
+        }
+
+        result.push(owned);
+    }
+
+    if let Some(section) = current_section {
+        append_missing_keys(&mut result, &section, &mut pending, &seen_keys);
+    }
+
+    for (section, values) in pending {
+        if values.is_empty() || seen_sections.contains(&section) {
+            continue;
+        }
+        if let Some(last) = result.last_mut()
+            && !last.ends_with('\n')
+        {
+            last.push('\n');
+        }
+        result.push(format!("\n[{section}]\n"));
+        for (key, value) in values {
+            result.push(format!("{key} = {value}\n"));
         }
     }
 
     result.concat()
 }
 
-/// 解析形如 `enable_docs = true` 的配置行
-///
-/// 返回键名与行首缩进；不是键值行时返回 `None`。
-fn parse_config_key(line: &str) -> Option<(String, String)> {
-    // 行尾注释不参与解析
-    let body = line.split('#').next()?.trim_end();
-    let (key, _) = body.split_once('=')?;
-    let key = key.trim();
+/// 把当前段内缺失的键补到段尾
+fn append_missing_keys(
+    result: &mut Vec<String>,
+    section: &str,
+    pending: &mut HashMap<String, Vec<(&str, String)>>,
+    seen_keys: &HashMap<String, HashSet<String>>,
+) {
+    let Some(values) = pending.get_mut(section) else {
+        return;
+    };
+    let missing: Vec<(String, String)> = values
+        .iter()
+        .filter(|(key, _)| {
+            !seen_keys
+                .get(section)
+                .is_some_and(|keys| keys.contains(*key))
+        })
+        .map(|(key, value)| ((*key).to_string(), value.clone()))
+        .collect();
+
+    if missing.is_empty() {
+        return;
+    }
+    if let Some(last) = result.last_mut()
+        && !last.ends_with('\n')
+    {
+        last.push('\n');
+    }
+    for (key, value) in missing {
+        result.push(format!("{key} = {value}\n"));
+    }
+    values.retain(|(key, _)| {
+        seen_keys
+            .get(section)
+            .is_some_and(|keys| keys.contains(*key))
+    });
+}
+
+/// 解析配置行中的键名与等号位置
+fn config_key_position(line: &str) -> Option<(String, usize)> {
+    let trimmed = line.trim_start();
+    if trimmed.is_empty() || trimmed.starts_with('#') || trimmed.starts_with('[') {
+        return None;
+    }
+    let offset = line.len() - trimmed.len();
+    let eq = trimmed.find('=')? + offset;
+    let key = line[..eq].trim();
     if key.is_empty() {
         return None;
     }
+    Some((key.to_string(), eq))
+}
 
-    let indent = &body[..body.len() - body.trim_start().len()];
-    Some((key.to_string(), indent.to_string()))
+/// 拆出 TOML 行尾注释
+///
+/// 引号内的 `#` 不是注释；只在 `#` 前是空白时才切分。
+fn split_toml_comment(text: &str) -> (&str, &str) {
+    let mut in_quote = false;
+    let mut escaped = false;
+
+    for (index, character) in text.char_indices() {
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        if in_quote && character == '\\' {
+            escaped = true;
+            continue;
+        }
+        if character == '"' {
+            in_quote = !in_quote;
+            continue;
+        }
+        if character == '#'
+            && !in_quote
+            && text[..index]
+                .chars()
+                .last()
+                .is_some_and(char::is_whitespace)
+        {
+            let mut start = index;
+            while start > 0
+                && text[..start]
+                    .chars()
+                    .last()
+                    .is_some_and(char::is_whitespace)
+            {
+                start -= 1;
+            }
+            return (text[..start].trim_end(), &text[start..]);
+        }
+    }
+
+    (text.trim_end(), "")
+}
+
+/// 字符串值写入 TOML 时加引号并转义
+fn format_toml_string(value: &str) -> String {
+    format!("{value:?}")
+}
+
+/// 站点段写回的薄封装，供同模块测试复用
+#[cfg(test)]
+fn update_site_section(content: &str, enable_docs: bool, enable_admin: bool) -> String {
+    let updates = [SectionUpdate {
+        section: "site",
+        values: vec![
+            ("enable_docs", enable_docs.to_string()),
+            ("enable_admin", enable_admin.to_string()),
+        ],
+    }];
+    update_config_sections(content, &updates)
+}
+
+/// 解析配置行的键名与缩进，供同模块测试复用
+#[cfg(test)]
+fn parse_config_key(line: &str) -> Option<(String, String)> {
+    let (key, eq) = config_key_position(line)?;
+    let indent = &line[..line.len() - line.trim_start().len()];
+    let _ = eq;
+    Some((key, indent.to_string()))
 }
 
 #[cfg(test)]
@@ -1637,5 +1916,68 @@ max_file_size = "10MB"
             "空凭据不该出现掩码: {}",
             rendered
         );
+    }
+
+    /// 运行时配置写回必须保留注释，并给字符串值加 TOML 引号
+    #[test]
+    fn runtime_write_back_preserves_comments_and_quotes() {
+        let original = "\
+[server]
+enable_cors = true # keep cors
+cors_allowed_origins = \"\"
+
+[storage]
+max_file_size = \"10MB\"
+
+[cache]
+max_cache_entries = 1000
+max_cache_size = \"100MB\" # keep size
+";
+        let updates = [
+            SectionUpdate {
+                section: "server",
+                values: vec![
+                    ("enable_cors", "true".to_string()),
+                    (
+                        "cors_allowed_origins",
+                        format_toml_string("https://example.com"),
+                    ),
+                ],
+            },
+            SectionUpdate {
+                section: "storage",
+                values: vec![("max_file_size", format_toml_string("20MB"))],
+            },
+            SectionUpdate {
+                section: "cache",
+                values: vec![
+                    ("max_cache_entries", "2000".to_string()),
+                    ("max_cache_size", format_toml_string("50MB")),
+                ],
+            },
+        ];
+
+        let updated = update_config_sections(original, &updates);
+        assert!(updated.contains("enable_cors = true # keep cors"));
+        assert!(updated.contains("cors_allowed_origins = \"https://example.com\""));
+        assert!(updated.contains("max_file_size = \"20MB\""));
+        assert!(updated.contains("max_cache_entries = 2000"));
+        assert!(updated.contains("max_cache_size = \"50MB\" # keep size"));
+    }
+
+    /// 缺失的键与段要补齐，既有内容保持不变
+    #[test]
+    fn runtime_write_back_adds_missing_keys_and_sections() {
+        let original = "[site]\nenable_docs = true\n";
+        let updates = [SectionUpdate {
+            section: "server",
+            values: vec![("cors_allowed_origins", format_toml_string(""))],
+        }];
+
+        let updated = update_config_sections(original, &updates);
+        assert!(updated.contains("[site]"));
+        assert!(updated.contains("enable_docs = true"));
+        assert!(updated.contains("[server]"));
+        assert!(updated.contains("cors_allowed_origins = \"\""));
     }
 }

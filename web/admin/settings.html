@@ -87,6 +87,7 @@
         </div>
         <div class="actions">
           <button class="btn btn-secondary btn-sm" id="btn-refresh">↻ 刷新</button>
+          <button class="btn btn-primary btn-sm" id="btn-save-config" data-perm-action="settings:manage">保存配置</button>
         </div>
       </div>
 
@@ -134,6 +135,15 @@
           <dl class="kv" id="cfg-server">
             <dt>监听地址</dt><dd>—</dd>
           </dl>
+          <dl class="kv" style="margin-top:var(--space-4)">
+            <dt>CORS 允许来源</dt>
+            <dd>
+              <textarea id="cfg-cors-origins" rows="2" data-config-key="server.cors_allowed_origins" placeholder="留空禁用；多个来源用逗号或换行分隔"></textarea>
+              <p class="muted" style="font-size:12px;line-height:1.6;margin-top:6px">
+                只接受 <code class="mono">https://域名</code> 这类绝对地址，不支持通配符。留空即关闭跨域访问。
+              </p>
+            </dd>
+          </dl>
         </div>
       </section>
 
@@ -146,6 +156,15 @@
         <div class="panel-body">
           <dl class="kv" id="cfg-storage">
             <dt>存储后端</dt><dd>—</dd>
+          </dl>
+          <dl class="kv" style="margin-top:var(--space-4)">
+            <dt>单文件上限</dt>
+            <dd>
+              <input id="cfg-max-file-size" type="text" inputmode="decimal" data-config-key="storage.max_file_size" placeholder="10MB">
+              <p class="muted" style="font-size:12px;line-height:1.6;margin-top:6px">
+                支持 B/KB/MB/GB，热更新后立刻生效；不得超过页面显示的请求体硬上限。
+              </p>
+            </dd>
           </dl>
           <p class="muted" style="font-size:12.5px;line-height:1.7;margin-top:14px">
             存储后端由配置文件 <code class="mono" style="color:var(--brand-cyan)">config.toml</code>
@@ -165,6 +184,12 @@
         <div class="panel-body">
           <dl class="kv" id="cfg-cache">
             <dt>转换缓存</dt><dd>—</dd>
+          </dl>
+          <dl class="kv" style="margin-top:var(--space-4)">
+            <dt>最大条目数</dt>
+            <dd><input id="cfg-max-cache-entries" type="number" min="1" step="1" data-config-key="cache.max_cache_entries"></dd>
+            <dt>最大容量</dt>
+            <dd><input id="cfg-max-cache-size" type="text" inputmode="decimal" data-config-key="cache.max_cache_size" placeholder="100MB"></dd>
           </dl>
           <div style="margin-top:20px">
             <div class="meter-row">
@@ -201,11 +226,11 @@
         </div>
         <div class="panel-body">
           <p class="muted" id="config-source-hint" style="font-size:13.5px;line-height:1.8">
-            当前版本的配置项来自项目根目录下的 <code class="mono" style="color:var(--brand-cyan)">config.toml</code>，
-            除上方「站点入口」两个开关即时生效外，其余配置项修改后需重启服务生效。
-            此处用于核对运行中的实际生效值，避免配置漂移导致的排查困难。
-            服务也支持通过 <code class="mono" style="color:var(--brand-cyan)">HOPERS_</code> 前缀的环境变量覆盖配置，
-            嵌套项用双下划线分隔，例如 <code class="mono" style="color:var(--brand-cyan)">HOPERS_SITE__ENABLE_DOCS=false</code>。
+            站点入口、CORS 允许来源、单文件上限与缓存上限保存后立即生效并写回
+            <code class="mono" style="color:var(--brand-cyan)">config.toml</code>。
+            存储后端、监听地址等其余配置仍需重启服务生效。
+            由 <code class="mono" style="color:var(--brand-cyan)">HOPERS_</code> 前缀环境变量固定的字段会置灰，
+            修改环境变量后重启服务才能改变其值。
           </p>
         </div>
       </section>
@@ -216,7 +241,7 @@
 <script src="/assets/admin.js?v={{ASSET_VERSION}}"></script>
 <script>
 /* --------------------------------------------------------------------------
-   系统设置（只读视图）
+   系统设置：站点开关与四项运行时配置可保存并立即生效
    -------------------------------------------------------------------------- */
 
 const state = { system: null, cache: null, stats: null };
@@ -255,30 +280,66 @@ async function saveSiteSwitches() {
     }
 }
 
+/** 保存可热更新的运行时配置 */
+async function saveConfig() {
+    const payload = {
+        cors_allowed_origins: document.getElementById("cfg-cors-origins").value,
+        max_file_size: document.getElementById("cfg-max-file-size").value.trim(),
+        max_cache_entries: Number(document.getElementById("cfg-max-cache-entries").value),
+        max_cache_size: document.getElementById("cfg-max-cache-size").value.trim(),
+    };
+
+    try {
+        const result = await API.call("/api/config/runtime", {
+            method: "PATCH",
+            body: JSON.stringify(payload),
+        });
+        const warnings = result?.warnings || [];
+        toast(warnings.length ? "配置已保存，但有警告：" + warnings.join("；") : "配置已保存并生效", "success");
+        await load();
+    } catch (e) {
+        toast("保存失败：" + e.message, "error");
+        await load();
+    }
+}
+
 /**
- * 配置文件不可写时的处理
+ * 按配置文件可写性与环境变量覆盖态设置控件可用性
  *
- * 配置文件生成失败（例如数据目录不可写）时入口开关改不动，
- * 页面直接把开关置灰并说明改用环境变量，不让用户提交后才拿到失败提示。
+ * 环境变量固定的键写回文件也不会生效，直接置灰；
+ * 没有可写文件时所有可保存控件都不可用，避免提交后失败。
  */
-function applyWritableState(writable) {
+function applyWritableState(writable, overridden) {
+    const overriddenKeys = new Set(overridden || []);
+
     ["sw-docs", "sw-admin"].forEach((id) => {
         document.getElementById(id).disabled = !writable;
     });
+    document.querySelectorAll("[data-config-key]").forEach((el) => {
+        el.disabled = !writable || overriddenKeys.has(el.dataset.configKey);
+    });
 
-    if (writable) return;
+    if (!writable) {
+        document.getElementById("site-switch-hint").innerHTML =
+            '当前没有可写的配置文件，<strong>开关不可在此修改</strong>。' +
+            '请改用环境变量 <code class="mono" style="color:var(--brand-cyan)">HOPERS_SITE__ENABLE_DOCS</code> 与 ' +
+            '<code class="mono" style="color:var(--brand-cyan)">HOPERS_SITE__ENABLE_ADMIN</code>，' +
+            '修改后重启服务生效。';
 
-    document.getElementById("site-switch-hint").innerHTML =
-        '当前没有可写的配置文件，<strong>开关不可在此修改</strong>。' +
-        '请改用环境变量 <code class="mono" style="color:var(--brand-cyan)">HOPERS_SITE__ENABLE_DOCS</code> 与 ' +
-        '<code class="mono" style="color:var(--brand-cyan)">HOPERS_SITE__ENABLE_ADMIN</code>，' +
-        '修改后重启服务生效。';
+        document.getElementById("config-source-hint").innerHTML =
+            '当前没有可写的配置文件，配置项由 <code class="mono" style="color:var(--brand-cyan)">HOPERS_</code> ' +
+            '前缀的环境变量提供，嵌套项用双下划线分隔，例如 ' +
+            '<code class="mono" style="color:var(--brand-cyan)">HOPERS_SITE__ENABLE_DOCS=false</code>。' +
+            '修改环境变量后需重启服务生效。此处用于核对运行中的实际生效值，避免配置漂移导致的排查困难。';
+        return;
+    }
 
-    document.getElementById("config-source-hint").innerHTML =
-        '当前没有可写的配置文件，配置项由 <code class="mono" style="color:var(--brand-cyan)">HOPERS_</code> ' +
-        '前缀的环境变量提供，嵌套项用双下划线分隔，例如 ' +
-        '<code class="mono" style="color:var(--brand-cyan)">HOPERS_SITE__ENABLE_DOCS=false</code>。' +
-        '修改环境变量后需重启服务生效。此处用于核对运行中的实际生效值，避免配置漂移导致的排查困难。';
+    if (overriddenKeys.size > 0) {
+        const names = [...overriddenKeys].map((key) => `<code class="mono">${key}</code>`).join("、");
+        document.getElementById("config-source-hint").innerHTML =
+            '以下配置项由环境变量固定，页面已置灰：' + names +
+            '。修改对应环境变量并重启后才能改变其值。';
+    }
 }
 
 function fill(hostId, rows) {
@@ -330,27 +391,31 @@ function render() {
     document.getElementById("sw-docs").checked = site.enable_docs !== false;
     document.getElementById("sw-admin").checked = site.enable_admin !== false;
 
-    // 配置文件可写时才能改开关
-    applyWritableState(cfg.writable !== false);
+    // 配置文件可写且未被环境变量固定的字段才能修改
+    applyWritableState(cfg.writable !== false, cfg.overridden);
+
+    document.getElementById("cfg-cors-origins").value = (server.allowed_origins || []).join("\n");
+    document.getElementById("cfg-max-file-size").value = fmt.bytes(storage.max_file_size);
+    document.getElementById("cfg-max-file-size").placeholder =
+        `例如 10MB（硬上限 ${fmt.bytes(storage.max_file_size_hard_cap)}）`;
+    document.getElementById("cfg-max-cache-entries").value = cache.max_cache_entries ?? "";
+    document.getElementById("cfg-max-cache-size").value = fmt.bytes(cache.max_cache_size);
 
     fill("cfg-server", [
         ["监听主机", server.host || "0.0.0.0"],
         ["监听端口", server.port || "—"],
-        ["CORS", server.enable_cors ? "已启用（允许任意来源）" : "已禁用"],
+        ["CORS", server.enable_cors ? "已启用（仅允许白名单来源）" : "已禁用"],
     ]);
 
     fill("cfg-storage", [
         ["存储后端", storage.backend === "s3" ? "S3 兼容对象存储" : "本地文件系统"],
         ...storageFields(storage),
-        ["单文件上限", fmt.bytes(storage.max_file_size)],
         ["已用图片数", state.stats ? fmt.num(state.stats.total_count) : "—"],
         ["原图总体积", state.stats ? fmt.bytes(state.stats.total_size) : "—"],
     ]);
 
     fill("cfg-cache", [
         ["转换缓存", cache.enable_transform_cache ? "已启用" : "已禁用"],
-        ["最大条目数", fmt.num(cache.max_cache_entries)],
-        ["最大容量", fmt.bytes(cache.max_cache_size)],
         ["当前条目", state.cache ? fmt.num(state.cache.total_count) : "—"],
         ["当前占用", state.cache ? fmt.bytes(state.cache.total_size) : "—"],
         ["上次清理", state.cache?.last_cleanup ? fmt.time(state.cache.last_cleanup) : "从未"],
@@ -391,6 +456,7 @@ function setText(id, text) {
 }
 
 document.getElementById("btn-refresh").addEventListener("click", load);
+document.getElementById("btn-save-config")?.addEventListener("click", saveConfig);
 document.getElementById("sw-docs").addEventListener("change", saveSiteSwitches);
 document.getElementById("sw-admin").addEventListener("change", saveSiteSwitches);
 document.getElementById("global-search").addEventListener("keydown", (e) => {

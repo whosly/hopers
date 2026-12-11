@@ -6,26 +6,32 @@ use std::sync::Arc;
 use tokio::fs;
 use tracing::{error, info, warn};
 
+use crate::app_state::RuntimeConfig;
 use crate::config::AppConfig;
 use crate::models::{CacheCleanupResult, CacheInfo, CacheStats, ImageTransformParams};
 use crate::repositories::{CacheRepository, CacheRepositoryTrait};
-use crate::utils::AppError;
+use crate::utils::{AppError, ErrorCode};
 
 /// 缓存服务
 pub struct CacheService {
     cache_repo: CacheRepository,
     cache_dir: String,
+    runtime: Arc<RuntimeConfig>,
 }
 
 impl CacheService {
     /// 创建新的缓存服务实例
-    pub fn new(connection: Arc<DatabaseConnection>) -> Result<Self, AppError> {
+    pub fn new(
+        connection: Arc<DatabaseConnection>,
+        runtime: Arc<RuntimeConfig>,
+    ) -> Result<Self, AppError> {
         let config = AppConfig::get();
         let cache_dir = config.cache.cache_dir.clone();
 
         Ok(Self {
             cache_repo: CacheRepository::new(connection),
             cache_dir,
+            runtime,
         })
     }
 
@@ -121,6 +127,20 @@ impl CacheService {
         let file_path = self.get_cache_file_path(&cache_key, mime_type);
         let normalized_params_str = transform_params.to_normalized_string();
 
+        // 串行化「检查上限 + 写文件 + 写记录」，避免并发写入同时越过硬上限。
+        // 同一缓存键视为覆盖更新，不占用新的条目与容量额度。
+        let _permit = self.runtime.cache_write_permit().await?;
+        if self.cache_repo.find_by_key(&cache_key).await?.is_none() {
+            let stats = self.get_stats().await?;
+            if stats.total_count as u64 >= self.runtime.max_cache_entries() {
+                return Err(AppError::business(ErrorCode::CacheEntryLimitReached));
+            }
+            let next_size = (stats.total_size as u64).saturating_add(data.len() as u64);
+            if next_size > self.runtime.max_cache_size() {
+                return Err(AppError::business(ErrorCode::CacheSizeLimitReached));
+            }
+        }
+
         // 确保缓存子目录存在
         if let Some(parent) = Path::new(&file_path).parent() {
             fs::create_dir_all(parent)
@@ -163,14 +183,13 @@ impl CacheService {
         let config = AppConfig::get();
 
         let stats = self.get_stats().await?;
-        let space_usage_ratio =
-            stats.total_size as f64 / config.cache.max_cache_size.as_bytes() as f64;
+        let space_usage_ratio = stats.total_size as f64 / self.runtime.max_cache_size() as f64;
 
         info!(
             "当前缓存空间使用率: {:.1}% ({} / {} 字节)",
             space_usage_ratio * 100.0,
             stats.total_size,
-            config.cache.max_cache_size.as_bytes()
+            self.runtime.max_cache_size()
         );
 
         // 如果未达到阈值，不执行清理
@@ -215,7 +234,7 @@ impl CacheService {
         // 3. 检查是否还需要继续清理
         let updated_stats = self.get_stats().await?;
         let updated_usage_ratio =
-            updated_stats.total_size as f64 / config.cache.max_cache_size.as_bytes() as f64;
+            updated_stats.total_size as f64 / self.runtime.max_cache_size() as f64;
 
         if updated_usage_ratio >= config.cache.space_threshold_percent {
             // 4. 清理低热度缓存直到达到目标使用率
@@ -234,6 +253,51 @@ impl CacheService {
             freed_space: total_freed,
             applied_policies,
             duration_ms,
+        })
+    }
+
+    /// 把已有缓存裁剪到当前硬上限以内
+    ///
+    /// 后台调低条目数或容量后，历史数据可能已经超限；这里按热度从低到高删除，
+    /// 使新上限在本进程内立刻生效，而不必等下一轮定时清理。
+    pub async fn enforce_hard_limits(&self) -> Result<CacheCleanupResult, AppError> {
+        let start_time = std::time::Instant::now();
+        let _permit = self.runtime.cache_write_permit().await?;
+
+        let entries_limit = self.runtime.max_cache_entries();
+        let size_limit = self.runtime.max_cache_size();
+        let stats = self.get_stats().await?;
+        let mut count = stats.total_count.max(0) as u64;
+        let mut size = stats.total_size.max(0) as u64;
+
+        if count <= entries_limit && size <= size_limit {
+            return Ok(CacheCleanupResult {
+                cleaned_count: 0,
+                freed_space: 0,
+                applied_policies: vec!["已在硬上限内".to_string()],
+                duration_ms: start_time.elapsed().as_millis() as u64,
+            });
+        }
+
+        let mut candidates = self.cache_repo.list_all_by_heat().await?;
+        candidates.sort_by(|left, right| left.heat_score.total_cmp(&right.heat_score));
+
+        let mut to_cleanup = Vec::new();
+        for cache in candidates {
+            if count <= entries_limit && size <= size_limit {
+                break;
+            }
+            count = count.saturating_sub(1);
+            size = size.saturating_sub(cache.file_size);
+            to_cleanup.push(cache);
+        }
+
+        let (cleaned_count, freed_space) = self.cleanup_candidates(to_cleanup).await?;
+        Ok(CacheCleanupResult {
+            cleaned_count,
+            freed_space,
+            applied_policies: vec!["按硬上限裁剪".to_string()],
+            duration_ms: start_time.elapsed().as_millis() as u64,
         })
     }
 
@@ -277,7 +341,7 @@ impl CacheService {
 
         // 计算目标清理大小
         let target_usage = config.cache.space_threshold_percent * 0.8; // 清理到阈值的80%
-        let target_size = (config.cache.max_cache_size.as_bytes() as f64 * target_usage) as u64;
+        let target_size = (self.runtime.max_cache_size() as f64 * target_usage) as u64;
         let current_stats = self.get_stats().await?;
         let current_size = current_stats.total_size as u64;
 

@@ -124,10 +124,10 @@
           <div class="stat-card">
             <div class="stat-top">
               <span class="stat-ico">◫</span>
-              <span class="stat-label">可用内存</span>
+              <span class="stat-label">内存上限</span>
             </div>
             <div class="stat-value" id="kpi-mem-limit">—</div>
-            <div class="stat-hint" id="kpi-mem-limit-hint">分配的最大可用内存</div>
+            <div class="stat-hint" id="kpi-mem-limit-hint">容器 cgroup 或系统总内存</div>
           </div>
 
           <div class="stat-card">
@@ -171,8 +171,8 @@
                 <span class="val" id="mem-rss">—</span>
               </div>
               <div class="meter-row">
-                <span class="name">进程虚拟内存</span>
-                <div class="meter" id="mem-vmeter"><span style="width:0%"></span></div>
+                <span class="name">进程虚拟内存（地址空间，非实际占用）</span>
+                <span class="muted">包含保留未提交的映射</span>
                 <span class="val" id="mem-virtual">—</span>
               </div>
               <div class="meter-row">
@@ -439,7 +439,6 @@
                 mem.limit_source === "cgroup" ? "上限来源 容器 cgroup" : "上限来源 操作系统";
 
             meter("mem-meter", mem.usage_ratio);
-            meter("mem-vmeter", mem.limit ? mem.process_virtual / mem.limit : 0);
             meter("mem-ameter", mem.limit ? mem.available / mem.limit : 0);
 
             document.getElementById("mem-rss").textContent = fmt.bytes(mem.process_rss);

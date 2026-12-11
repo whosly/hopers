@@ -55,7 +55,11 @@ pub async fn upload_image(
 
     while let Some(field) = multipart.next_field().await.map_err(|e| {
         error!("解析multipart数据失败: {}", e);
-        AppError::BadRequest("无效的multipart数据".to_string())
+        if e.status() == StatusCode::PAYLOAD_TOO_LARGE {
+            AppError::PayloadTooLarge
+        } else {
+            AppError::BadRequest("无效的multipart数据".to_string())
+        }
     })? {
         let name = field.name().unwrap_or("").to_string();
 
@@ -66,7 +70,11 @@ pub async fn upload_image(
             // 读取文件数据
             let data = field.bytes().await.map_err(|e| {
                 error!("读取文件数据失败: {}", e);
-                AppError::BadRequest("读取文件数据失败".to_string())
+                if e.status() == StatusCode::PAYLOAD_TOO_LARGE {
+                    AppError::PayloadTooLarge
+                } else {
+                    AppError::BadRequest("读取文件数据失败".to_string())
+                }
             })?;
 
             if data.is_empty() {
@@ -95,6 +103,7 @@ pub async fn upload_image(
         app_state.storage(),
         &data,
         original_name,
+        app_state.runtime().max_file_size(),
     )
     .await?;
 
@@ -164,7 +173,7 @@ pub async fn get_image(
 
             // 尝试从缓存获取
             let connection = app_state.db_pool().get_connection();
-            let cache_service = CacheService::new(connection.clone())?;
+            let cache_service = CacheService::new(connection.clone(), app_state.runtime().clone())?;
             cache_service.ensure_cache_dir().await?;
 
             if let Ok(Some(cached)) = cache_service.get_cache(&cache_key).await {
@@ -472,7 +481,7 @@ pub async fn delete_image(
     // 如果启用了缓存，同时删除相关缓存
     if config.cache.enable_transform_cache {
         let connection = app_state.db_pool().get_connection();
-        let cache_service = CacheService::new(connection)?;
+        let cache_service = CacheService::new(connection, app_state.runtime().clone())?;
 
         match cache_service.remove_by_original_hash(&identifier).await {
             Ok(count) => {

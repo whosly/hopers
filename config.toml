@@ -17,8 +17,11 @@
 host = "0.0.0.0"
 # 服务器监听端口
 port = 3000
-# 是否启用CORS跨域
-enable_cors = true
+# 是否启用CORS跨域。该值由 cors_allowed_origins 推导，后台保存时自动维护
+enable_cors = false
+# 允许跨域访问的来源，逗号分隔的绝对地址；留空表示禁用CORS。
+# 不允许通配符：凭据走 HttpOnly Cookie，通配符来源会放大令牌泄露面。
+cors_allowed_origins = ""
 # 请求处理超时时间
 request_timeout = "1m"
 

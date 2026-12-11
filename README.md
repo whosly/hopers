@@ -272,7 +272,7 @@ public_base_url = "http://你的对外地址:13000"
 
 ### 内存上限
 
-三种启动方式都能限制容器的最大内存。限额由内核施加（cgroup），超出后容器被 OOM Killer 终止；应用在「系统监控」页读到的内存上限就是这个值。
+三种容器启动方式都能限制容器的最大内存。限额由内核施加（cgroup），超出后容器被 OOM Killer 终止；应用在「系统监控」页读到的内存上限就是这个值。`DEPLOY_MEM_LIMIT` 只作用于 `docker compose` 与 `deploy.sh`；`cargo run` 直接运行在宿主机上，不读取这个变量，监控页会回退显示宿主机总内存。监控页的「内存上限」是限额本身，「可用内存」明细才是限额减去进程常驻内存；「进程虚拟内存」是地址空间大小，不代表实际占用。
 
 | 启动方式 | 配置方式 | 示例 |
 |---|---|---|
@@ -556,6 +556,28 @@ curl -X PATCH http://localhost:3000/api/config/site \
   -H "Content-Type: application/json" \
   -d '{"enable_docs":true,"enable_admin":false}'
 ```
+
+「系统设置」还可以修改四项运行时配置，保存后立即生效并写回 `config.toml`：
+
+| 配置项 | 配置键 | 说明 |
+|---|---|---|
+| CORS 允许来源 | `server.cors_allowed_origins` | 逗号分隔的绝对地址，留空禁用；不接受通配符 |
+| 单文件上限 | `storage.max_file_size` | 支持 B/KB/MB/GB；进程内硬上限至少 100MB，启动时把该键配得更大则硬上限随之提高，运行中不得超过启动值 |
+| 缓存最大条目数 | `cache.max_cache_entries` | 写入前检查；调低后立即按热度裁剪历史缓存 |
+| 缓存最大容量 | `cache.max_cache_size` | 写入前检查；调低后立即按热度裁剪历史缓存 |
+
+```bash
+curl -X PATCH http://localhost:3000/api/config/runtime \
+  -H "Content-Type: application/json" \
+  -d '{
+    "cors_allowed_origins": "https://example.com, https://admin.example.com",
+    "max_file_size": "10MB",
+    "max_cache_entries": 10000,
+    "max_cache_size": "100MB"
+  }'
+```
+
+旧配置里 `enable_cors = true` 但没有来源白名单时按禁用处理，避免继承“允许任意来源”的行为。由 `HOPERS_` 环境变量固定的键会在页面置灰，接口返回 `5001`，因为写 `config.toml` 不会改变运行值。配置写回采用临时文件加原子替换，保留原有注释与其他配置段。
 
 ## 页面入口
 

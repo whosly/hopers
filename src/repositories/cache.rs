@@ -30,6 +30,9 @@ pub trait CacheRepositoryTrait: Repository {
     /// 获取缓存统计信息
     async fn get_stats(&self) -> Result<CacheStats, AppError>;
 
+    /// 按热度升序返回全部缓存，供硬上限裁剪使用
+    async fn list_all_by_heat(&self) -> Result<Vec<CacheInfo>, AppError>;
+
     /// 清理所有缓存
     async fn clear_all(&self) -> Result<u64, AppError>;
 
@@ -250,6 +253,19 @@ impl CacheRepositoryTrait for CacheRepository {
             last_cleanup: None,
             top_cached: Vec::new(),
         })
+    }
+
+    async fn list_all_by_heat(&self) -> Result<Vec<CacheInfo>, AppError> {
+        debug!("按热度升序获取全部缓存");
+
+        let connection = self.get_connection();
+        let models = Cache::find()
+            .order_by_asc(cache::Column::HeatScore)
+            .all(&*connection)
+            .await
+            .map_err(|e| AppError::Internal(format!("查询缓存列表失败: {}", e)))?;
+
+        Ok(models.into_iter().map(|model| model.into()).collect())
     }
 
     async fn clear_all(&self) -> Result<u64, AppError> {

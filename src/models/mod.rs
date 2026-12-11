@@ -517,3 +517,52 @@ pub struct SiteConfigResponse {
     /// 生效后的开关状态
     pub data: SiteConfigInfo,
 }
+
+// ==========================================================================
+// 可热更新的运行时配置
+// ==========================================================================
+
+/// 更新运行时配置请求
+#[derive(Debug, Deserialize)]
+pub struct UpdateRuntimeConfigRequest {
+    /// CORS 允许来源，逗号或换行分隔；留空表示禁用
+    pub cors_allowed_origins: String,
+    /// 单文件上限，形如 `10MB`
+    pub max_file_size: String,
+    /// 缓存最大条目数
+    pub max_cache_entries: u64,
+    /// 缓存最大容量，形如 `100MB`
+    pub max_cache_size: String,
+}
+
+/// 运行时配置回显
+#[derive(Debug, Serialize)]
+pub struct RuntimeConfigInfo {
+    /// CORS 是否启用
+    pub enable_cors: bool,
+    /// CORS 来源白名单
+    pub allowed_origins: Vec<String>,
+    /// 当前单文件上限字节数
+    pub max_file_size: u64,
+    /// 单文件上限的进程级硬上限字节数
+    pub max_file_size_hard_cap: u64,
+    /// 缓存最大条目数
+    pub max_cache_entries: u64,
+    /// 缓存最大容量字节数
+    pub max_cache_size: u64,
+    /// 非致命提示
+    pub warnings: Vec<String>,
+}
+
+/// 更新运行时配置响应
+#[derive(Debug, Serialize)]
+pub struct RuntimeConfigResponse {
+    /// 是否成功
+    pub success: bool,
+    /// 响应消息
+    pub message: String,
+    /// 生效后的配置值
+    pub data: RuntimeConfigInfo,
+    /// 非致命提示，例如配置已保存但缓存清理未完全完成
+    pub warnings: Vec<String>,
+}
