@@ -23,8 +23,14 @@
 #   ./deploy.sh help             显示帮助
 #
 # 可配置项(均为环境变量,不用传参):
-#   DEPLOY_IMAGE           镜像名,默认 hopers:local
-#                          服务器部署填远端仓库全名,如 ACR 地址/whosly/hopers:latest
+#   DEPLOY_REPO            镜像仓库名,默认 whosly/hopers
+#                          服务器部署填远端仓库全名,如 ACR 地址/whosly/hopers
+#   DEPLOY_VERSION         镜像版本号,默认读源码里的 Cargo.toml 版本
+#                          服务器上没有源码时必须写,如 DEPLOY_VERSION=0.5.0
+#                          标签可填 latest(跟随最新构建)、版本号(如 0.5.0,发布后不再改写)
+#                          或 sha-<提交号>(定位到某次提交)
+#   DEPLOY_IMAGE           完整镜像名,默认由上面两项拼出
+#                          需要精确控制完整标签时用它,优先级最高
 #   DEPLOY_PORT            宿主机映射端口,默认 3000
 #   DEPLOY_PLATFORM        构建目标平台,默认空(本机架构)
 #   DEPLOY_HEALTH_TIMEOUT  健康检查等待秒数,默认 90
@@ -39,9 +45,112 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 # --------------------------------------------------------------------------
+# .env 读取
+# --------------------------------------------------------------------------
+# deploy.sh 与 docker compose 用的是同一批 DEPLOY_ 变量,但取值来源原本不同:
+# compose 会自动读 .env 做插值,deploy.sh 只看进程环境变量。
+# 结果是同一份 .env 在两条路径上解析出不同的镜像名与端口——
+# 写在 .env 里的 DEPLOY_VERSION 会被 deploy.sh 忽略,
+# 服务器上没有源码时只能退回 local,拉不到目标版本。
+#
+# 这里显式读 .env,优先级与 compose 一致:进程环境变量 > .env > 内置默认值。
+# 只取 DEPLOY_ 前缀的键:应用自身的配置(HOPERS_*)由 compose 的 env_file
+# 注入容器,不在宿主机脚本里读,免得凭据落进进程环境。
+load_deploy_env() {
+    local env_file="${1}"
+    [ -f "${env_file}" ] || return 0
+
+    # 进程环境里已设置的键优先,.env 只补齐没设置的
+    local provided=" "
+    local name
+    while IFS='=' read -r name _; do
+        case "${name}" in
+            DEPLOY_*) provided="${provided}${name} " ;;
+        esac
+    done < <(env)
+
+    local line key value
+    while IFS= read -r line || [ -n "${line}" ]; do
+        # 去行尾 \r(Windows 换行)与首尾空白
+        line="${line%$'\r'}"
+        line="${line#"${line%%[![:space:]]*}"}"
+        line="${line%"${line##*[![:space:]]}"}"
+
+        # 跳过空行与注释行
+        case "${line}" in
+            ''|'#'*) continue ;;
+        esac
+
+        # 兼容 export 前缀
+        line="${line#export }"
+        line="${line#"${line%%[![:space:]]*}"}"
+
+        # 只认 KEY=VALUE 形式
+        case "${line}" in
+            *=*) ;;
+            *) continue ;;
+        esac
+        key="${line%%=*}"
+        value="${line#*=}"
+
+        # 键名必须是合法的 DEPLOY_ 变量名
+        [[ "${key}" =~ ^DEPLOY_[A-Za-z_][A-Za-z0-9_]*$ ]] || continue
+
+        # 进程环境里已有的键不覆盖
+        case "${provided}" in
+            *" ${key} "*) continue ;;
+        esac
+
+        # 去掉值两侧的引号;未加引号时按首个"  #"截断行内注释
+        case "${value}" in
+            \"*\") value="${value#\"}"; value="${value%\"}" ;;
+            \'*\') value="${value#\'}"; value="${value%\'}" ;;
+            *' #'*) value="${value%' #'*}" ;;
+        esac
+        value="${value%"${value##*[![:space:]]}"}"
+
+        printf -v "${key}" '%s' "${value}"
+        export "${key}"
+    done < "${env_file}"
+}
+
+# --------------------------------------------------------------------------
 # 配置
 # --------------------------------------------------------------------------
-IMAGE="${DEPLOY_IMAGE:-whosly/hopers:local}"
+# 镜像名由仓库与版本两段拼出,分开配置是为了让版本号不必手打:
+# 服务器上写 DEPLOY_VERSION=0.5.0 即可,不用连仓库全名一起重复。
+#
+# 仓库名:服务器部署填远端仓库全名,如 ACR 地址/whosly/hopers;
+#         留空时用本地默认 whosly/hopers。
+# 版本号:留空时按下列顺序取值——
+#   1) 有源码时读 Cargo.toml 的 package.version(与镜像标签同一来源);
+#   2) 仍取不到则用 local(本地构建产物)。
+#   服务器上没有源码,此时必须显式写 DEPLOY_VERSION。
+#
+# DEPLOY_IMAGE 仍可整体指定镜像名,优先级最高:需要精确控制完整标签时用它。
+load_deploy_env ".env"
+
+REPO="${DEPLOY_REPO:-whosly/hopers}"
+VERSION="${DEPLOY_VERSION:-}"
+
+if [ -z "${VERSION}" ]; then
+    # 版本号的单一来源是 Cargo.toml,与 CI 发布流程读同一个文件
+    if [ -x "scripts/version.sh" ]; then
+        VERSION="$(scripts/version.sh)" || VERSION=""
+    fi
+    VERSION="${VERSION:-local}"
+fi
+
+if [ -n "${DEPLOY_IMAGE:-}" ]; then
+    # 显式指定的完整镜像名优先,不再拼接
+    IMAGE="${DEPLOY_IMAGE}"
+elif [ "${VERSION}" = "local" ]; then
+    # 本地构建产物不带版本号
+    IMAGE="${REPO}:local"
+else
+    IMAGE="${REPO}:${VERSION}"
+fi
+
 PORT="${DEPLOY_PORT:-3000}"
 PLATFORM="${DEPLOY_PLATFORM:-}"
 HEALTH_TIMEOUT="${DEPLOY_HEALTH_TIMEOUT:-90}"
@@ -229,8 +338,13 @@ cmd_help() {
   ./deploy.sh help             显示帮助
 
 可配置项(均为环境变量,不用传参):
-  DEPLOY_IMAGE           镜像名,默认 hopers:local
-                         服务器部署填远端仓库全名,如 ACR 地址/whosly/hopers:latest
+  DEPLOY_REPO            镜像仓库名,默认 whosly/hopers
+                         服务器部署填远端仓库全名,如 ACR 地址/whosly/hopers
+  DEPLOY_VERSION         镜像版本号,默认读源码里的 Cargo.toml 版本
+                         服务器上没有源码时必须写,如 DEPLOY_VERSION=0.5.0
+                         版本标签发布后不再改写,同一个版本号始终是同一份产物
+  DEPLOY_IMAGE           完整镜像名,默认由上面两项拼出
+                         需要精确控制完整标签时用它,优先级最高
   DEPLOY_PORT            宿主机映射端口,默认 3000
   DEPLOY_PLATFORM        构建目标平台,默认空(本机架构)
   DEPLOY_HEALTH_TIMEOUT  健康检查等待秒数,默认 90

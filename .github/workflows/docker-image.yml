@@ -20,8 +20,18 @@
 #            保留在仓库里,便于只拉某一个架构,也便于定位是哪个架构的产物有问题。
 #   多架构标签:<base>,指向一个 manifest list,内含两个架构条目。
 #            Docker 拉取时按宿主架构自动挑对应的那份,用户无需指定。
-#   base 有三个:main、latest、sha-<提交号>。
-#   latest 只在默认分支产出;main 与 sha-<提交号> 每次构建都产出。
+#
+# 标签基名有三类:
+#   latest          默认分支每次构建都产出,指向最新产物,会随每次构建移动。
+#   <版本号>        取自 Cargo.toml 的 package.version(如 0.4.0),
+#                   与本地构建脚本读同一个文件,不会出现标签与版本对不上。
+#                   版本标签一旦发布就不再改写:同一个版本号始终指向同一个镜像,
+#                   按版本部署与回滚因此可预期。远端已有该版本时不重复推送,
+#                   需要出新内容就提升版本号。
+#   sha-<提交号>    每次构建都产出,供按提交定位与回滚。
+#
+# 版本标签的补发路径:版本变更后第一次构建失败时,远端没有该版本标签,
+# 重跑工作流(或手动触发默认分支)即可补上;标签一旦存在就跳过,不会被覆盖。
 #
 # 使用前提(首次启用前完成):
 #   1. ACR 控制台(https://cr.console.aliyun.com)创建命名空间与镜像仓库(私有即可),
@@ -53,6 +63,14 @@ on:
       - "Cargo.toml"
       - "Cargo.lock"
       - "Dockerfile"
+      # 版本号的读取方式:改这里会影响打出的版本标签,必须重建镜像
+      - "scripts/version.sh"
+      # 版本标签存不存在由它判断:改这里会改变版本标签产不产出,
+      # 漏列会让脚本改动不触发构建,服务器仍拉到按旧逻辑打的镜像
+      - "scripts/tag-exists.sh"
+      # 锁文件里根包版本的同步方式由它决定:改这里会改变 --locked 构建能否通过,
+      # 漏列会让脚本改动不触发构建,镜像构建会因锁文件版本不一致而失败
+      - "scripts/sync-lock-version.sh"
       # 工具链版本锁在这里:改它会同时影响镜像构建与 CI 编译,
       # 不触发重建会让服务器拉到用旧编译器编出来的镜像
       - "rust-toolchain.toml"
@@ -81,16 +99,43 @@ jobs:
   prepare:
     name: 准备标签
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     outputs:
       bases: ${{ steps.bases.outputs.bases }}
+      version: ${{ steps.version.outputs.version }}
     steps:
+      # 版本号从 Cargo.toml 取,需要源码
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # 判断版本标签在远端是否已存在要用到仓库访问能力
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Login to ACR
+        uses: docker/login-action@v4
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ secrets.ACR_USERNAME }}
+          password: ${{ secrets.ACR_PASSWORD }}
+
+      - id: version
+        run: |
+          set -euo pipefail
+          # 版本号的单一来源是 Cargo.toml 的 package.version,
+          # 本地构建脚本读的是同一个文件,两边不会漂移
+          version="$(scripts/version.sh)"
+          echo "版本号: ${version}"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
       - id: bases
         env:
           # 经 env 传入而非直接内插到 run 脚本里,避免表达式注入
           REF: ${{ github.ref }}
           REF_NAME: ${{ github.ref_name }}
           SHA: ${{ github.sha }}
+          IMAGE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
           set -euo pipefail
 
@@ -100,11 +145,29 @@ jobs:
           # 提交号标签始终产出,供回滚定位
           bases="sha-${SHA}"
           if [ "$REF" = "refs/heads/main" ]; then
-            # 默认分支额外产出 latest 与 main
-            bases="latest main ${bases}"
+            # 默认分支额外产出 latest
+            bases="latest ${bases}"
+
+            # 版本标签只在远端还没有这个版本时产出:
+            # 版本标签不可改写,同一个版本号必须始终指向同一个镜像,
+            # 否则按版本部署与回滚拿到的东西不确定。
+            # 版本变更后第一次构建失败时远端没有该版本,重跑即可补上。
+            # 查不到状态时按「已存在」处理:宁可这次不推版本标签,
+            # 也不能覆盖已经发布过的版本。
+            if scripts/tag-exists.sh "${IMAGE}:${VERSION}"; then
+              echo "版本标签 ${VERSION} 已存在,跳过发布(版本标签不可改写)"
+            else
+              rc=$?
+              if [ "${rc}" -eq 1 ]; then
+                bases="${VERSION} ${bases}"
+              else
+                echo "::warning::无法确认版本标签 ${VERSION} 是否已存在,本次跳过版本标签发布"
+              fi
+            fi
           else
             # 非默认分支(手动触发)只产出本分支标签:
-            # 此时若也产出 main,会把 main 分支的标签覆盖成别的分支的产物
+            # 此时若也产出 latest,会把 main 分支的标签覆盖成别的分支的产物。
+            # 版本标签同样只从默认分支发布,避免未发布的分支占用版本号。
             bases="${branch} ${bases}"
           fi
 
@@ -138,6 +201,14 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: . -> target
+
+      # 同步锁文件里根包自身的版本号。
+      # Cargo.lock 除了依赖树还记着根包自己的版本,改了 Cargo.toml 的版本号
+      # 而没同步它,cargo 会判定锁文件需要更新,--locked 随即拒绝构建。
+      # 同步只动根包那一行,依赖版本一个不改,--locked 的保护完整保留;
+      # 版本号因此只需在 Cargo.toml 里改一处。
+      - name: 同步锁文件版本号
+        run: scripts/sync-lock-version.sh
 
       - name: 格式检查
         run: cargo fmt --check
@@ -192,6 +263,11 @@ jobs:
           push: false
           load: true
           tags: hopers:ci-smoke
+          # 版本号与提交号写进镜像的 OCI 标签,
+          # 部署后不用翻日志也能确认跑的是哪个版本
+          build-args: |
+            VERSION=${{ needs.prepare.outputs.version }}
+            REVISION=${{ github.sha }}
           cache-from: type=gha,scope=buildx-${{ matrix.arch }}
           cache-to: type=gha,scope=buildx-${{ matrix.arch }},mode=max
           # ACR 不识别 OCI 1.1 的空描述符(application/vnd.oci.empty.v1+json),

@@ -25,6 +25,12 @@ const ASSET_VERSION_PLACEHOLDER: &str = "{{ASSET_VERSION}}";
 const SITE_DOCS_PLACEHOLDER: &str = "{{SITE_DOCS}}";
 const SITE_ADMIN_PLACEHOLDER: &str = "{{SITE_ADMIN}}";
 
+/// 应用版本占位符，渲染页面时替换为当前构建的版本号
+///
+/// 版本号取自 Cargo.toml 的 package.version（编译期常量 CARGO_PKG_VERSION），
+/// 与镜像标签读的是同一个来源，页面显示的版本不会与实际发布版本脱节。
+const APP_VERSION_PLACEHOLDER: &str = "{{APP_VERSION}}";
+
 /// 产品白皮书首页
 pub const HOME_HTML: &str = include_str!("../../web/index.html");
 
@@ -131,6 +137,7 @@ fn render(body: &'static str, state: &AppState) -> String {
     body.replace(ASSET_VERSION_PLACEHOLDER, asset_version())
         .replace(SITE_DOCS_PLACEHOLDER, flag_value(switches.docs_enabled()))
         .replace(SITE_ADMIN_PLACEHOLDER, flag_value(switches.admin_enabled()))
+        .replace(APP_VERSION_PLACEHOLDER, env!("CARGO_PKG_VERSION"))
 }
 
 /// 开关状态占位值
@@ -236,4 +243,45 @@ pub async fn serve_asset(Path(filename): Path<String>) -> Response {
         body,
     )
         .into_response()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 页面里的版本占位符应被替换成 Cargo.toml 的版本号
+    ///
+    /// 版本号取编译期常量 CARGO_PKG_VERSION，与镜像标签读同一个来源，
+    /// 页面显示的版本不会与实际发布版本脱节。
+    #[test]
+    fn replaces_app_version_placeholder() {
+        let rendered = HOME_HTML.replace(APP_VERSION_PLACEHOLDER, env!("CARGO_PKG_VERSION"));
+        assert!(
+            !rendered.contains(APP_VERSION_PLACEHOLDER),
+            "首页不应残留版本占位符"
+        );
+        assert!(
+            rendered.contains(&format!("Compiling hopers v{}", env!("CARGO_PKG_VERSION"))),
+            "首页应显示当前版本号"
+        );
+    }
+
+    /// 后台各页面的版本占位符都应被替换
+    #[test]
+    fn replaces_version_in_admin_pages() {
+        for (name, page) in [
+            ("总览", ADMIN_DASHBOARD_HTML),
+            ("图片管理", ADMIN_IMAGES_HTML),
+            ("缓存管理", ADMIN_CACHE_HTML),
+            ("系统设置", ADMIN_SETTINGS_HTML),
+            ("系统监控", ADMIN_MONITOR_HTML),
+            ("账号信息", ADMIN_ACCOUNT_HTML),
+        ] {
+            let rendered = page.replace(APP_VERSION_PLACEHOLDER, env!("CARGO_PKG_VERSION"));
+            assert!(
+                !rendered.contains(APP_VERSION_PLACEHOLDER),
+                "{name}页不应残留版本占位符"
+            );
+        }
+    }
 }

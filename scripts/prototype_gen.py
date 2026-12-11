@@ -5,9 +5,10 @@
   1. 资源引用 /assets/x.css → 相对路径 ../assets/x.css，并去掉版本查询参数
   2. 服务端占位符 {{ASSET_VERSION}} → 去掉
   3. 站点开关占位符 {{SITE_DOCS}} / {{SITE_ADMIN}} → 常量 1
-  4. 引入 mock.js，让接口调用返回静态样本数据
-  5. 页面内跳转到其他页面的绝对路径 → 相对路径
-  6. 样式表原样复制到原型目录
+  4. 版本占位符 {{APP_VERSION}} → Cargo.toml 的 package.version
+  5. 引入 mock.js，让接口调用返回静态样本数据
+  6. 页面内跳转到其他页面的绝对路径 → 相对路径
+  7. 样式表原样复制到原型目录
 
 用法：python3 scripts/prototype_gen.py
 """
@@ -18,6 +19,22 @@ import pathlib
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 WEB = ROOT / "web"
 PROTO = ROOT / "prototypes"
+
+
+def app_version() -> str:
+    """读 Cargo.toml 的 package.version。
+
+    版本号的单一来源是 Cargo.toml，页面占位符替换成同一个值，
+    原型显示的版本不会与实现页脱节。
+    """
+    text = (ROOT / "Cargo.toml").read_text(encoding="utf-8")
+    match = re.search(r'^\[package\]$(.*?)^\[', text, re.S | re.M)
+    if match:
+        version = re.search(r'^version\s*=\s*"([^"]+)"', match.group(1), re.M)
+        if version:
+            return version.group(1)
+    raise SystemExit("未能从 Cargo.toml 的 [package] 段解析出版本号")
+
 
 # 各页面在原型目录中的相对前缀（从页面所在目录到 assets/）
 PAGES = {
@@ -59,6 +76,10 @@ def depth(rel_path: str) -> str:
     return "../" * depth_count if depth_count else "./"
 
 
+# 版本号在生成全部页面时共用同一个值
+VERSION = app_version()
+
+
 def convert(rel_path: str) -> None:
     src = WEB / rel_path
     dst = PROTO / rel_path
@@ -81,6 +102,8 @@ def convert(rel_path: str) -> None:
     # 站点开关占位符：原型中固定为开启
     text = text.replace("{{SITE_DOCS}}", "1").replace("{{SITE_ADMIN}}", "1")
     text = text.replace("{{ASSET_VERSION}}", "")
+    # 版本占位符：填入 Cargo.toml 的版本号，与实现页显示一致
+    text = text.replace("{{APP_VERSION}}", VERSION)
 
     # 页面间跳转：绝对路径改相对路径
     # 目标页在原型目录中的位置决定引用写法：

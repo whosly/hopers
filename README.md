@@ -228,12 +228,17 @@ cargo run --release
 ./deploy.sh down      # 停止容器（宿主数据目录保留）
 ```
 
-镜像名与端口通过环境变量指定，服务器上换成远端仓库的镜像全名即可：
+镜像名由仓库与版本两段拼出，分别用 `DEPLOY_REPO` 与 `DEPLOY_VERSION` 指定。版本号不用手打完整镜像串：
 
 ```bash
-DEPLOY_IMAGE=crpi-xxxx.cn-hangzhou.personal.cr.aliyuncs.com/whosly/hopers:latest \
+DEPLOY_REPO=crpi-xxxx.cn-hangzhou.personal.cr.aliyuncs.com/whosly/hopers \
+DEPLOY_VERSION=latest \
 DEPLOY_PORT=8080 ./deploy.sh pull && DEPLOY_PORT=8080 ./deploy.sh up --no-build
 ```
+
+`DEPLOY_VERSION` 留空时，有源码就读 `Cargo.toml` 的版本号（与镜像标签同一来源），没有源码则回退到 `local`。部署服务器上通常没有源码，这时要显式写版本号。需要精确控制完整标签时用 `DEPLOY_IMAGE` 整体指定，优先级最高。
+
+`DEPLOY_` 开头的配置项既可以用命令行环境变量传，也可以写进仓库根目录的 `.env`；两处都读，进程环境变量优先。`.env` 不存在属于正常情况，此时全部用默认值。
 
 也可以直接用 docker compose：
 
@@ -282,7 +287,7 @@ public_base_url = "http://你的对外地址:13000"
 
 单位支持 `B` / `K` / `M` / `G`（如 `512m`、`2g`）。不设置表示不限制，容器可用内存跟随宿主机。
 
-`DEPLOY_MEM_LIMIT` 也可以写进 `.env`，compose 会自动读取该变量：
+`DEPLOY_MEM_LIMIT` 也可以写进 `.env`，`deploy.sh` 与 `docker compose` 都会读取该变量：
 
 ```dotenv
 # 容器内存上限,留空表示不限制
@@ -314,7 +319,21 @@ docker logs hopers 2>&1 | grep "初始密码"
 3. 校验通过后推送架构标签（`<标签基名>-amd64` 与 `<标签基名>-arm64`）；
 4. 把两个架构的产物合成一个 manifest list，推送多架构标签（`<标签基名>`）。
 
-标签基名有两类：默认分支产出 `latest`、`main` 与 `sha-<提交号>`，手动触发在其它分支时产出该分支名与 `sha-<提交号>`。
+标签基名有三类：
+
+| 基名 | 何时产出 | 语义 |
+|---|---|---|
+| `latest` | 每次默认分支构建 | 指向最新产物，会随每次构建移动 |
+| `<版本号>`（如 `0.4.0`） | 默认分支构建，远端还没有该版本时 | 版本标签，取自 `Cargo.toml` 的 `package.version`，发布后不再改写 |
+| `sha-<提交号>` | 每次构建 | 指向该次提交，供按提交定位与回滚 |
+
+版本号只从 `Cargo.toml` 的 `package.version` 取，CI 发布流程与本地构建脚本读同一个文件，标签不会与应用实际版本对不上。
+
+改版本号只需改 `Cargo.toml` 一处，不必手工维护 `Cargo.lock`。`Cargo.lock` 除了依赖树还记着根包自己的版本，两边不一致时 cargo 会判定锁文件需要更新，`--locked` 随即拒绝构建。构建前会跑 `scripts/sync-lock-version.sh` 定点同步 `Cargo.lock` 里根包那一行版本号，依赖版本一个不动，`--locked` 对依赖的锁定保护完整保留。该脚本同时在 CI 的测试步骤与镜像构建里执行。
+
+版本标签不可改写：同一个版本号始终指向同一个镜像，按版本部署与回滚因此可预期。远端已有该版本时跳过发布，不会覆盖——需要出新内容就提升 `Cargo.toml` 里的版本号。版本变更后若首次构建失败导致标签没推上去，重跑工作流即可补上（远端此时还没有该版本）。
+
+原先的 `main` 标签已移除。已用 `:main` 部署的机器需要改成拉 `:latest` 或对应版本号，否则该机器上的镜像不会再更新。
 
 `latest` 是 manifest list，同时包含 `linux/amd64` 与 `linux/arm64` 两个条目。Docker 拉取时按宿主架构自动挑选对应的那一份，x86_64 服务器与 Mac 用户拉同一个标签即可，不需要分别指定。Mac 上没有 macOS 版本的容器镜像：Docker 不提供 macOS 容器运行时，容器共享宿主内核，Mac 上的 Docker Desktop 跑的是一层 Linux 虚拟机。
 
@@ -347,11 +366,20 @@ docker login crpi-5erijyxypah62cv9.cn-hangzhou.personal.cr.aliyuncs.com -u <用�
 之后即可拉取并更新：
 
 ```bash
-DEPLOY_IMAGE=crpi-5erijyxypah62cv9.cn-hangzhou.personal.cr.aliyuncs.com/whosly/hopers:latest \
+DEPLOY_REPO=crpi-5erijyxypah62cv9.cn-hangzhou.personal.cr.aliyuncs.com/whosly/hopers \
+DEPLOY_VERSION=latest \
 DEPLOY_PORT=8080 ./deploy.sh pull && DEPLOY_PORT=8080 ./deploy.sh up --no-build
 ```
 
-需要回滚到指定版本时，把 `DEPLOY_IMAGE` 的标签换成 `sha-<提交号>` 重新拉取即可。
+按版本部署时把版本号换成目标版本（如 `0.4.0`）：
+
+```bash
+DEPLOY_REPO=crpi-5erijyxypah62cv9.cn-hangzhou.personal.cr.aliyuncs.com/whosly/hopers \
+DEPLOY_VERSION=0.4.0 \
+DEPLOY_PORT=8080 ./deploy.sh pull && DEPLOY_PORT=8080 ./deploy.sh up --no-build
+```
+
+版本标签发布后不再改写，同一个版本号始终是同一份产物。按版本回滚时把 `DEPLOY_VERSION` 换成目标版本号；需要回到某次具体提交时用 `sha-<提交号>`，重新拉取即可。
 
 ## 使用示例
 

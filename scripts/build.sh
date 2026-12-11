@@ -26,7 +26,8 @@ rm -rf $BUILD_DIR
 mkdir -p $BUILD_DIR
 
 # 获取版本信息
-VERSION=$(grep '^version =' Cargo.toml | sed 's/version = "\(.*\)"/\1/')
+# 版本号的单一来源是 Cargo.toml,与 CI 发布流程读同一个文件
+VERSION=$(scripts/version.sh)
 echo -e "${CYAN}📦 版本: $VERSION${NC}"
 
 # 构建计数器
@@ -212,7 +213,9 @@ build_docker_images() {
     
     local image_tag="latest"
     local full_tag="$image_name:$image_tag"
-    local version_tag="$image_name:v$VERSION"
+    # 版本标签与 CI 发布流程同名:纯版本号,不带 v 前缀,
+    # 保证本地构建的镜像与 ACR 上的版本标签指向同一个版本
+    local version_tag="$image_name:$VERSION"
     
     echo -e "${CYAN}📦 镜像标签: $full_tag, $version_tag${NC}"
     
@@ -262,11 +265,17 @@ build_docker_images() {
     echo ""
     echo -e "${BLUE}🔨 执行Docker多架构构建...${NC}"
     local build_log=$(mktemp)
-    
+
+    # 提交号写进镜像的 OCI 标签,部署后能确认构建自哪次提交。
+    # 不是 git 仓库时留空,由 Dockerfile 的默认值兜底。
+    local revision=$(git rev-parse HEAD 2>/dev/null || echo "")
+
     if docker buildx build \
         --platform "$platform_list" \
         --tag "$full_tag" \
         --tag "$version_tag" \
+        --build-arg "VERSION=${VERSION}" \
+        --build-arg "REVISION=${revision}" \
         $push_flag \
         . > "$build_log" 2>&1; then
         
@@ -541,7 +550,7 @@ EOF
             cat >> $BUILD_DIR/build-info.txt << EOF
 如果启用了Docker构建，可以使用以下镜像:
 - $docker_user/hopers:latest (最新版本)
-- $docker_user/hopers:v$VERSION (当前版本)
+- $docker_user/hopers:$VERSION (当前版本)
 - 支持平台: linux/amd64, linux/arm64
 
 使用Docker运行:
