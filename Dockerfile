@@ -39,6 +39,17 @@ RUN cargo build --release --locked
 # 镜像能构建成功但一启动就报 "version `GLIBC_2.38' not found"。
 FROM debian:trixie-slim AS runtime
 
+# 镜像自描述标签：版本号与提交号由构建参数注入。
+# 部署后用 docker inspect 就能确认跑的是哪个版本，不必翻构建日志。
+# VERSION 的单一来源是 Cargo.toml 的 package.version，
+# CI 与本地构建脚本都从那里取值后传进来。
+ARG VERSION=unknown
+ARG REVISION=unknown
+LABEL org.opencontainers.image.title="hopers" \
+      org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.revision="${REVISION}" \
+      org.opencontainers.image.source="https://github.com/whosly/hopers"
+
 # 安装运行时依赖
 # trixie 里 openssl 的运行时包名是 libssl3t64，libssl3 已不存在
 RUN apt-get update && apt-get install -y \

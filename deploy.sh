@@ -25,6 +25,8 @@
 # 可配置项(均为环境变量,不用传参):
 #   DEPLOY_IMAGE           镜像名,默认 hopers:local
 #                          服务器部署填远端仓库全名,如 ACR 地址/whosly/hopers:latest
+#                          标签可填 latest(跟随最新构建)、版本号(如 0.4.0,发布后不再改写)
+#                          或 sha-<提交号>(定位到某次提交)
 #   DEPLOY_PORT            宿主机映射端口,默认 3000
 #   DEPLOY_PLATFORM        构建目标平台,默认空(本机架构)
 #   DEPLOY_HEALTH_TIMEOUT  健康检查等待秒数,默认 90

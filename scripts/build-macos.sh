@@ -29,7 +29,8 @@ rm -rf $BUILD_DIR
 mkdir -p $BUILD_DIR
 
 # 获取版本信息
-VERSION=$(grep '^version =' Cargo.toml | sed 's/version = "\(.*\)"/\1/')
+# 版本号的单一来源是 Cargo.toml,与 CI 发布流程读同一个文件
+VERSION=$(scripts/version.sh)
 echo -e "${CYAN}📦 版本: $VERSION${NC}"
 
 # 支持的目标平台
