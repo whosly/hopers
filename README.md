@@ -238,6 +238,8 @@ DEPLOY_PORT=8080 ./deploy.sh pull && DEPLOY_PORT=8080 ./deploy.sh up --no-build
 
 `DEPLOY_VERSION` 留空时，有源码就读 `Cargo.toml` 的版本号（与镜像标签同一来源），没有源码则回退到 `local`。部署服务器上通常没有源码，这时要显式写版本号。需要精确控制完整标签时用 `DEPLOY_IMAGE` 整体指定，优先级最高。
 
+`DEPLOY_` 开头的配置项既可以用命令行环境变量传，也可以写进仓库根目录的 `.env`；两处都读，进程环境变量优先。`.env` 不存在属于正常情况，此时全部用默认值。
+
 也可以直接用 docker compose：
 
 ```bash
@@ -285,7 +287,7 @@ public_base_url = "http://你的对外地址:13000"
 
 单位支持 `B` / `K` / `M` / `G`（如 `512m`、`2g`）。不设置表示不限制，容器可用内存跟随宿主机。
 
-`DEPLOY_MEM_LIMIT` 也可以写进 `.env`，compose 会自动读取该变量：
+`DEPLOY_MEM_LIMIT` 也可以写进 `.env`，`deploy.sh` 与 `docker compose` 都会读取该变量：
 
 ```dotenv
 # 容器内存上限,留空表示不限制
