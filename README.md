@@ -228,12 +228,15 @@ cargo run --release
 ./deploy.sh down      # 停止容器（宿主数据目录保留）
 ```
 
-镜像名与端口通过环境变量指定，服务器上换成远端仓库的镜像全名即可：
+镜像名由仓库与版本两段拼出，分别用 `DEPLOY_REPO` 与 `DEPLOY_VERSION` 指定。版本号不用手打完整镜像串：
 
 ```bash
-DEPLOY_IMAGE=crpi-xxxx.cn-hangzhou.personal.cr.aliyuncs.com/whosly/hopers:latest \
+DEPLOY_REPO=crpi-xxxx.cn-hangzhou.personal.cr.aliyuncs.com/whosly/hopers \
+DEPLOY_VERSION=latest \
 DEPLOY_PORT=8080 ./deploy.sh pull && DEPLOY_PORT=8080 ./deploy.sh up --no-build
 ```
+
+`DEPLOY_VERSION` 留空时，有源码就读 `Cargo.toml` 的版本号（与镜像标签同一来源），没有源码则回退到 `local`。部署服务器上通常没有源码，这时要显式写版本号。需要精确控制完整标签时用 `DEPLOY_IMAGE` 整体指定，优先级最高。
 
 也可以直接用 docker compose：
 
@@ -359,18 +362,20 @@ docker login crpi-5erijyxypah62cv9.cn-hangzhou.personal.cr.aliyuncs.com -u <用�
 之后即可拉取并更新：
 
 ```bash
-DEPLOY_IMAGE=crpi-5erijyxypah62cv9.cn-hangzhou.personal.cr.aliyuncs.com/whosly/hopers:latest \
+DEPLOY_REPO=crpi-5erijyxypah62cv9.cn-hangzhou.personal.cr.aliyuncs.com/whosly/hopers \
+DEPLOY_VERSION=latest \
 DEPLOY_PORT=8080 ./deploy.sh pull && DEPLOY_PORT=8080 ./deploy.sh up --no-build
 ```
 
-按版本部署时把标签换成版本号（如 `hopers:0.4.0`）：
+按版本部署时把版本号换成目标版本（如 `0.4.0`）：
 
 ```bash
-DEPLOY_IMAGE=crpi-5erijyxypah62cv9.cn-hangzhou.personal.cr.aliyuncs.com/whosly/hopers:0.4.0 \
+DEPLOY_REPO=crpi-5erijyxypah62cv9.cn-hangzhou.personal.cr.aliyuncs.com/whosly/hopers \
+DEPLOY_VERSION=0.4.0 \
 DEPLOY_PORT=8080 ./deploy.sh pull && DEPLOY_PORT=8080 ./deploy.sh up --no-build
 ```
 
-版本标签发布后不再改写，同一个版本号始终是同一份产物。按版本回滚时把标签换成目标版本号；需要回到某次具体提交时用 `sha-<提交号>`，重新拉取即可。
+版本标签发布后不再改写，同一个版本号始终是同一份产物。按版本回滚时把 `DEPLOY_VERSION` 换成目标版本号；需要回到某次具体提交时用 `sha-<提交号>`，重新拉取即可。
 
 ## 使用示例
 

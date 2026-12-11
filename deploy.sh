@@ -23,10 +23,14 @@
 #   ./deploy.sh help             显示帮助
 #
 # 可配置项(均为环境变量,不用传参):
-#   DEPLOY_IMAGE           镜像名,默认 hopers:local
-#                          服务器部署填远端仓库全名,如 ACR 地址/whosly/hopers:latest
-#                          标签可填 latest(跟随最新构建)、版本号(如 0.4.0,发布后不再改写)
+#   DEPLOY_REPO            镜像仓库名,默认 whosly/hopers
+#                          服务器部署填远端仓库全名,如 ACR 地址/whosly/hopers
+#   DEPLOY_VERSION         镜像版本号,默认读源码里的 Cargo.toml 版本
+#                          服务器上没有源码时必须写,如 DEPLOY_VERSION=0.5.0
+#                          标签可填 latest(跟随最新构建)、版本号(如 0.5.0,发布后不再改写)
 #                          或 sha-<提交号>(定位到某次提交)
+#   DEPLOY_IMAGE           完整镜像名,默认由上面两项拼出
+#                          需要精确控制完整标签时用它,优先级最高
 #   DEPLOY_PORT            宿主机映射端口,默认 3000
 #   DEPLOY_PLATFORM        构建目标平台,默认空(本机架构)
 #   DEPLOY_HEALTH_TIMEOUT  健康检查等待秒数,默认 90
@@ -43,7 +47,38 @@ cd "$(dirname "$0")"
 # --------------------------------------------------------------------------
 # 配置
 # --------------------------------------------------------------------------
-IMAGE="${DEPLOY_IMAGE:-whosly/hopers:local}"
+# 镜像名由仓库与版本两段拼出,分开配置是为了让版本号不必手打:
+# 服务器上写 DEPLOY_VERSION=0.5.0 即可,不用连仓库全名一起重复。
+#
+# 仓库名:服务器部署填远端仓库全名,如 ACR 地址/whosly/hopers;
+#         留空时用本地默认 whosly/hopers。
+# 版本号:留空时按下列顺序取值——
+#   1) 有源码时读 Cargo.toml 的 package.version(与镜像标签同一来源);
+#   2) 仍取不到则用 local(本地构建产物)。
+#   服务器上没有源码,此时必须显式写 DEPLOY_VERSION。
+#
+# DEPLOY_IMAGE 仍可整体指定镜像名,优先级最高:需要精确控制完整标签时用它。
+REPO="${DEPLOY_REPO:-whosly/hopers}"
+VERSION="${DEPLOY_VERSION:-}"
+
+if [ -z "${VERSION}" ]; then
+    # 版本号的单一来源是 Cargo.toml,与 CI 发布流程读同一个文件
+    if [ -x "scripts/version.sh" ]; then
+        VERSION="$(scripts/version.sh)" || VERSION=""
+    fi
+    VERSION="${VERSION:-local}"
+fi
+
+if [ -n "${DEPLOY_IMAGE:-}" ]; then
+    # 显式指定的完整镜像名优先,不再拼接
+    IMAGE="${DEPLOY_IMAGE}"
+elif [ "${VERSION}" = "local" ]; then
+    # 本地构建产物不带版本号
+    IMAGE="${REPO}:local"
+else
+    IMAGE="${REPO}:${VERSION}"
+fi
+
 PORT="${DEPLOY_PORT:-3000}"
 PLATFORM="${DEPLOY_PLATFORM:-}"
 HEALTH_TIMEOUT="${DEPLOY_HEALTH_TIMEOUT:-90}"
@@ -231,8 +266,13 @@ cmd_help() {
   ./deploy.sh help             显示帮助
 
 可配置项(均为环境变量,不用传参):
-  DEPLOY_IMAGE           镜像名,默认 hopers:local
-                         服务器部署填远端仓库全名,如 ACR 地址/whosly/hopers:latest
+  DEPLOY_REPO            镜像仓库名,默认 whosly/hopers
+                         服务器部署填远端仓库全名,如 ACR 地址/whosly/hopers
+  DEPLOY_VERSION         镜像版本号,默认读源码里的 Cargo.toml 版本
+                         服务器上没有源码时必须写,如 DEPLOY_VERSION=0.5.0
+                         版本标签发布后不再改写,同一个版本号始终是同一份产物
+  DEPLOY_IMAGE           完整镜像名,默认由上面两项拼出
+                         需要精确控制完整标签时用它,优先级最高
   DEPLOY_PORT            宿主机映射端口,默认 3000
   DEPLOY_PLATFORM        构建目标平台,默认空(本机架构)
   DEPLOY_HEALTH_TIMEOUT  健康检查等待秒数,默认 90
